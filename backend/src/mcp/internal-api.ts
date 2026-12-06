@@ -1,5 +1,6 @@
 import { env } from '../config/env';
 import { MCP_PROXY_HEADER, mcpProxySecret } from './proxy-trust';
+import { truncateText } from '../utils/safe-text';
 
 /** Tests point this at their ephemeral server; production uses this process's own port. */
 export const internalApiConfig = { baseUrl: '' };
@@ -40,7 +41,7 @@ async function parseResponse(response: Response) {
   if (response.status === 204) return null;
   const text = await response.text();
   if (!text) return null;
-  try { return JSON.parse(text); } catch { return { message: text.slice(0, 500) }; }
+  try { return JSON.parse(text); } catch { return { message: truncateText(text, 500) }; }
 }
 
 /** REST client bound to the caller's token. Every tool runs through the same routes as the web app. */

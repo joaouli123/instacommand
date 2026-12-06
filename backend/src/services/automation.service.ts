@@ -8,6 +8,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../utils/errors';
 import { automationAiFailureReason, buildConversationHistory, conversationIntent, hasKeywordMatch, matchesEvent, validMessageWindow } from './automation-logic';
 import { accountScope, automationDb as prisma, automationPermissions, ownedAutomationAccount, permissionCapabilities, sendAutomationResponse, ThreadsAutomationError, type Platform, isPublicReplyPlatform, replyLimit } from './automation-platform';
 import { conversationKey, withConversationLock } from './automation-lock';
+import { truncateText } from '../utils/safe-text';
 
 export type InstagramAutomationEvent = {
   accountIgId: string; platform?: Platform; eventKey: string; type: SocialAutomationTrigger;
@@ -19,7 +20,7 @@ const permissionsCache = new Map<string, { expiresAt: number; grantedPermissions
 // so adding a network never needs a new unique index (db push refuses those without data-loss approval).
 const findAgent = (accountId: string, platform: Platform) => prisma.instagramAgentSettings.findFirst({ where: accountScope(accountId, platform) });
 const diagnostic = (error: unknown) => error instanceof ValidationError || error instanceof NotFoundError || error instanceof ConflictError || error instanceof ThreadsAutomationError
-  ? error.message.slice(0, 500) : 'Não foi possível concluir a operação com o provedor. Confira a conexão; não repetimos envios de resultado incerto.';
+  ? truncateText(error.message, 500) : 'Não foi possível concluir a operação com o provedor. Confira a conexão; não repetimos envios de resultado incerto.';
 
 export const getAutomationStatus = async (userId: string, accountId: string, refreshPermissions = false, platform: Platform = 'INSTAGRAM') => {
   const account = await ownedAutomationAccount(userId, accountId, platform);
@@ -187,7 +188,7 @@ export const processInstagramAutomationEvent = async (event: InstagramAutomation
     let execution;
     try {
       execution = await prisma.automationExecution.create({ data: { ...scope, eventKey: event.eventKey, eventType: event.type, senderId: event.senderId,
-        senderUsername: event.senderUsername?.slice(0, 100), eventText: event.text?.slice(0, 2000), mediaId: event.mediaId, commentId: event.commentId,
+        senderUsername: event.senderUsername == null ? event.senderUsername : truncateText(event.senderUsername, 100), eventText: event.text == null ? event.text : truncateText(event.text, 2000), mediaId: event.mediaId, commentId: event.commentId,
         sourceMessageId: event.sourceMessageId, eventAt: event.timestamp && Number.isFinite(event.timestamp) ? new Date(event.timestamp) : new Date() } });
     } catch (error) {
       if ((error as { code?: string })?.code !== 'P2002') throw error;
@@ -243,7 +244,7 @@ export const processInstagramAutomationEvent = async (event: InstagramAutomation
     const handoff = async (reason: string, suggestion?: string) => {
       await prisma.automationConversation.updateMany({ where: { id: conversation.id, state: 'BOT' }, data: { state: 'HUMAN', stateReason: reason.slice(0, 500) } });
       const current = await prisma.automationConversation.findUniqueOrThrow({ where: { id: conversation.id } });
-      await update({ status: current.state === 'STOPPED' ? 'SKIPPED' : 'NEEDS_REVIEW', responseText: suggestion || agent?.fallback || null, error: reason.slice(0, 1000) });
+      await update({ status: current.state === 'STOPPED' ? 'SKIPPED' : 'NEEDS_REVIEW', responseText: suggestion || agent?.fallback || null, error: truncateText(reason, 1000) });
     };
     const count = await prisma.automationExecution.count({ where: { conversationId: conversation.id, createdAt: { gte: new Date(Date.now() - 3600_000) }, OR: [{ publicReplySent: true }, { privateReplySent: true }] } });
     if (count >= (agent?.maxRepliesPerHour ?? 10)) { await handoff('Limite de respostas nesta hora atingido. Atendimento humano necessário.'); return; }
@@ -263,7 +264,7 @@ export const processInstagramAutomationEvent = async (event: InstagramAutomation
         response = generated.response;
         if (generated.shouldEscalate) { await handoff(`Revisão humana recomendada: ${generated.reason}`, agent.fallback); return; }
         if (!agent.autoSend) { await handoff('Resposta gerada. Envio automático desativado: revise antes de enviar.', response); return; }
-        if ([...response].length > replyLimit(platform)) { await handoff('A resposta gerada ultrapassou o limite desta rede. Revise o texto.', response.slice(0, 1000)); return; }
+        if ([...response].length > replyLimit(platform)) { await handoff('A resposta gerada ultrapassou o limite desta rede. Revise o texto.', truncateText(response, 1000)); return; }
       } catch (error) { await handoff(automationAiFailureReason(error)); return; }
     }
     if (!response) { await update({ status: 'SKIPPED', error: 'Esta regra não tem uma resposta configurada.' }); return; }

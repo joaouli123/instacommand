@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { getPrisma } from '../lib/prisma';
 import { AppError, ValidationError } from '../utils/errors';
 import { cached } from '../utils/ttl-cache';
+import { truncateText } from '../utils/safe-text';
 import { getYouTubeAccessToken, YOUTUBE_API, youtubeRequest } from './youtube.service';
 import { parseIsoDuration } from './youtube-report.service';
 
@@ -96,7 +97,7 @@ async function latestVideos(token: string, uploads?: string) {
 
 const channelFields = (channel: ApiChannel) => ({
   title: channel.snippet?.title || 'Canal do YouTube', handle: channel.snippet?.customUrl || null, thumbnailUrl: thumb(channel.snippet?.thumbnails),
-  description: channel.snippet?.description?.slice(0, 1000) || null,
+  description: channel.snippet?.description ? truncateText(channel.snippet.description, 1000) : null,
   subscribers: channel.statistics?.hiddenSubscriberCount ? null : count(channel.statistics?.subscriberCount),
   views: count(channel.statistics?.viewCount), videoCount: count(channel.statistics?.videoCount),
 });

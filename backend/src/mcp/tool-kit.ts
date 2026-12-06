@@ -1,6 +1,7 @@
 import { z, type ZodRawShape } from 'zod';
 import type { ApiScope } from '../services/api-scopes';
 import type { InternalApi } from './internal-api';
+import { truncateText } from '../utils/safe-text';
 
 export type McpAuth = {
   userId: string;
@@ -176,7 +177,7 @@ export const normalizeUsername = (value: string) => value.trim().replace(/^@+/, 
 
 export const preview = (text: string | null | undefined, length = 280) => {
   if (!text) return '';
-  return text.length > length ? `${text.slice(0, length - 1)}…` : text;
+  return truncateText(text, length, '…');
 };
 
 export function compactAccount(account: any) {

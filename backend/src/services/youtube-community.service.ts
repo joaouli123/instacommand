@@ -5,6 +5,7 @@ import { getYouTubeAccessToken, hasYouTubeScope, YOUTUBE_API, YOUTUBE_COMMENTS_S
 import { accountScope, automationDb, ownedAutomationAccount } from './automation-platform';
 import { processInstagramAutomationEvent, type InstagramAutomationEvent } from './automation.service';
 import { withConversationLock } from './automation-lock';
+import { truncateText } from '../utils/safe-text';
 
 // Comments on the channel of the company chosen at the top: the Community list, replies,
 // moderation and the polling that feeds YouTube comment automations.
@@ -160,7 +161,7 @@ export async function syncYouTubeAutomation(userId: string, accountId: string) {
       return { processed: events.length };
     } catch (error) {
       const message = error instanceof Error && error.message ? error.message : 'Falha ao consultar o YouTube. Tente novamente mais tarde.';
-      await prisma.youTubeAccount.update({ where: { id: accountId }, data: { automationSyncError: message.slice(0, 500) } });
+      await prisma.youTubeAccount.update({ where: { id: accountId }, data: { automationSyncError: truncateText(message, 500) } });
       throw new ValidationError(message);
     }
   });

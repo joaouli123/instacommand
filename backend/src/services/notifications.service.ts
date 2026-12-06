@@ -1,4 +1,5 @@
 import { getPrisma } from '../lib/prisma';
+import { truncateText } from '../utils/safe-text';
 
 
 const prisma = getPrisma();
@@ -70,7 +71,7 @@ export const notifyPublishFailure = async (userId: string, postId: string, messa
     userId,
     type: 'PUBLISH_FAILURE',
     title: 'Falha na publicação',
-    message: message.slice(0, 300),
+    message: truncateText(message, 300),
     href: '/calendar',
     dedupeKey: `${userId}:publish-failure:${postId}`,
     metadata: { postId },

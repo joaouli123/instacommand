@@ -1,4 +1,5 @@
 import { ValidationError } from '../../utils/errors';
+import { truncateText } from '../../utils/safe-text';
 
 export type InstagramUserTag = {
   username: string;
@@ -136,7 +137,7 @@ export const validateInstagramAdvancedSettings = (
   if (locationId && !LOCATION_MEDIA_TYPES.includes(mediaType)) {
     throw new ValidationError('A localização está disponível para fotos, carrosséis e Reels do Instagram, não em Stories.');
   }
-  const locationName = locationId && typeof raw.locationName === 'string' ? raw.locationName.trim().slice(0, 200) || null : null;
+  const locationName = locationId && typeof raw.locationName === 'string' ? truncateText(raw.locationName.trim(), 200) || null : null;
 
   const shareToFeed = raw.shareToFeed === undefined || raw.shareToFeed === null ? true : raw.shareToFeed;
   if (typeof shareToFeed !== 'boolean') throw new ValidationError('A opção de mostrar o Reel no feed está inválida.');

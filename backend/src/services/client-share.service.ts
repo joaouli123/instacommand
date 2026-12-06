@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { env } from '../config/env';
 import { NotFoundError, ValidationError } from '../utils/errors';
+import { truncateText } from '../utils/safe-text';
 
 // Prisma is loaded lazily so tests can replace it through require.cache.
 let prismaClient: PrismaClient | null = null;
@@ -189,7 +190,7 @@ export async function replyToComment(userId: string, commentId: string, raw: any
   if (body.length > COMMENT_MAX_LENGTH) throw new ValidationError(`A resposta pode ter até ${COMMENT_MAX_LENGTH} caracteres.`);
   const user = await db().user.findUnique({ where: { id: userId }, select: { name: true } });
   const reply = await db().postClientComment.create({
-    data: { postId: parent.postId, linkId: parent.linkId, parentId: parent.parentId || parent.id, authorName: (user?.name || 'Equipe').slice(0, AUTHOR_MAX_LENGTH), body, fromOwner: true },
+    data: { postId: parent.postId, linkId: parent.linkId, parentId: parent.parentId || parent.id, authorName: truncateText(user?.name || 'Equipe', AUTHOR_MAX_LENGTH), body, fromOwner: true },
   });
   return toPublicComment(reply);
 }

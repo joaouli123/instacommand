@@ -1,3 +1,4 @@
+import { truncateText } from '../utils/safe-text';
 export type AutomationTrigger = 'COMMENT_ANY' | 'COMMENT_KEYWORD' | 'MESSAGE_ANY' | 'MESSAGE_KEYWORD';
 export type AutomationRuleMatch = { trigger: AutomationTrigger; keywords: string[] };
 
@@ -41,8 +42,8 @@ export function buildConversationHistory(events: Array<{ eventText: string | nul
   let size = 0;
   for (const event of [...events].sort((a, b) => b.eventAt.getTime() - a.eventAt.getTime())) {
     const pair: Array<{ role: 'user' | 'assistant'; text: string }> = [];
-    if (event.eventText) pair.push({ role: 'user', text: event.eventText.slice(0, 2000) });
-    if ((event.publicReplySent || event.privateReplySent) && event.responseText) pair.push({ role: 'assistant', text: event.responseText.slice(0, 1000) });
+    if (event.eventText) pair.push({ role: 'user', text: truncateText(event.eventText, 2000) });
+    if ((event.publicReplySent || event.privateReplySent) && event.responseText) pair.push({ role: 'assistant', text: truncateText(event.responseText, 1000) });
     const length = pair.reduce((sum, turn) => sum + turn.text.length, 0);
     if (size + length > maxChars) break;
     size += length;

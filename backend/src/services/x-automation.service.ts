@@ -2,6 +2,7 @@ import { accountScope, automationDb as prisma, automationPermissions, ownedAutom
 import { processInstagramAutomationEvent, type InstagramAutomationEvent } from './automation.service';
 import { withConversationLock } from './automation-lock';
 import { ValidationError } from '../utils/errors';
+import { truncateText } from '../utils/safe-text';
 
 type RawMention = { id: string; text?: string; author_id?: string; created_at?: string; conversation_id?: string };
 type RawUser = { id: string; username?: string };
@@ -66,7 +67,7 @@ export async function syncXAutomation(userId: string, accountId: string) {
       return { processed: ordered.length, partial };
     } catch (error) {
       const message = error instanceof Error && error.message ? error.message : 'Falha ao consultar o X. Tente novamente mais tarde.';
-      await prisma.xAccount.update({ where: { id: accountId }, data: { automationSyncError: message.slice(0, 500) } });
+      await prisma.xAccount.update({ where: { id: accountId }, data: { automationSyncError: truncateText(message, 500) } });
       throw new ValidationError(message);
     }
   });

@@ -140,6 +140,13 @@ const requireToken = (ctx: Context) => {
 
 const maskToken = (token?: string) => (token ? `${token.slice(0, 11)}…${token.slice(-4)}` : '(nenhum)');
 
+/** Cuts text without splitting an emoji in half (a surrogate pair). */
+const cut = (text: string, max: number) => {
+  if (text.length <= max) return text;
+  const last = text.charCodeAt(max - 1);
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? max - 1 : max);
+};
+
 // ---------------------------------------------------------------- HTTP
 
 const describeNetworkError = (ctx: Context, error: unknown) => {
@@ -162,7 +169,7 @@ async function restRequest(ctx: Context, method: string, pathname: string, init:
   }
   const text = await response.text();
   let payload: any = null;
-  try { payload = text ? JSON.parse(text) : null; } catch { payload = { message: text.slice(0, 300) }; }
+  try { payload = text ? JSON.parse(text) : null; } catch { payload = { message: cut(text, 300) }; }
   if (response.status === 401) throw new CliError('Token inválido, expirado ou revogado. Rode "instacommand login" com um token novo.');
   if (!response.ok) throw new CliError(payload?.error || payload?.message || `A API respondeu com status ${response.status}.`);
   return payload;
@@ -365,7 +372,7 @@ const NETWORK_SHORT: Record<string, string> = { INSTAGRAM: 'IG', FACEBOOK: 'FB',
 
 function printPostLine(post: any) {
   const networks = (post.platforms || []).map((platform: string) => NETWORK_SHORT[platform] || platform).join('+');
-  const text = String(post.captionPreview ?? post.caption ?? '').replace(/\s+/g, ' ').slice(0, 60);
+  const text = cut(String(post.captionPreview ?? post.caption ?? '').replace(/\s+/g, ' '), 60);
   stdout(`${formatDate(post.scheduledFor).padEnd(17)} ${(STATUS_LABELS[post.status] || post.status).padEnd(10)} ${String(post.mediaType).padEnd(8)} ${networks.padEnd(8)} ${post.id}  ${text}`);
 }
 
@@ -972,7 +979,7 @@ async function commandComments(ctx: Context, positionals: string[], flags: Flags
     const result = await callTool(ctx, 'list_comments', { accountId });
     return output(ctx, result, () => {
       if (!result.comments?.length) return stdout('Nenhum comentário recente.');
-      for (const comment of result.comments) stdout(`${formatDate(comment.timestamp).padEnd(17)} @${String(comment.username).padEnd(20)} ${String(comment.text).replace(/\s+/g, ' ').slice(0, 80)}\n${' '.repeat(18)}comentário ${comment.id} · mídia ${comment.mediaId}`);
+      for (const comment of result.comments) stdout(`${formatDate(comment.timestamp).padEnd(17)} @${String(comment.username).padEnd(20)} ${cut(String(comment.text).replace(/\s+/g, ' '), 80)}\n${' '.repeat(18)}comentário ${comment.id} · mídia ${comment.mediaId}`);
     });
   }
   const mediaId = flagString(flags, 'media');

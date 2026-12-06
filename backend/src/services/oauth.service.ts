@@ -8,6 +8,7 @@ import { isMcpResource, mcpResourceUrl, normalizeResource, oauthIssuer } from '.
 import { API_SCOPE_DETAILS, API_SCOPES, isApiScope, normalizeScopes, type ApiScope } from './api-scopes';
 import { generateSecret, hashSecret, safeEqualHex, tokenDisplayPrefix } from './api-tokens.service';
 import { readLimitedBody, safeGet } from '../utils/safe-fetch';
+import { truncateText } from '../utils/safe-text';
 
 const prisma = getPrisma();
 
@@ -207,7 +208,7 @@ async function resolveMetadataDocumentClient(clientId: string, now: Date) {
   if (method && !['none', 'private_key_jwt'].includes(method)) throw new OAuthError('invalid_client', 'Método de autenticação do cliente não suportado.');
   const redirectUris = parsed.data.redirect_uris.map((uri) => { parseRedirectUri(uri); return uri as string; });
   const data = {
-    clientName: parsed.data.client_name?.trim().slice(0, 200) || url.hostname,
+    clientName: truncateText(parsed.data.client_name?.trim() || '', 200) || url.hostname,
     clientUri: optionalHttpsUri(parsed.data.client_uri),
     redirectUris,
     tokenEndpointAuthMethod: 'none',
@@ -422,7 +423,7 @@ async function issueTokenPair(db: Pick<PrismaClient, 'apiToken'>, client: OAuthC
     data: {
       userId,
       kind: 'OAUTH',
-      name: client.clientName.slice(0, 100),
+      name: truncateText(client.clientName, 100),
       tokenPrefix: tokenDisplayPrefix(accessToken),
       tokenHash: hashSecret(accessToken),
       refreshTokenHash: hashSecret(refreshToken),

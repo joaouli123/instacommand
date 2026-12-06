@@ -6,6 +6,7 @@ import { AppError } from '../utils/errors';
 import { ApiCallError } from './internal-api';
 import { MCP_TOOLS } from './catalog';
 import { DEFAULT_TIMEZONE, isPlainObject, type ToolContext, type ToolDefinition } from './tool-kit';
+import { wellFormedJson, wellFormedText } from '../utils/safe-text';
 
 export const MCP_SERVER_VERSION = '1.0.0';
 
@@ -40,11 +41,12 @@ const errorResult = (error: unknown) => {
   else if (error instanceof AppError) message = error.message;
   else if (error instanceof Error && error.name === 'TimeoutError') message = 'A operação demorou demais e o tempo limite expirou. Ela pode ter sido concluída: confira o estado (por exemplo com get_post) antes de repetir.';
   else console.error('MCP tool failed unexpectedly:', error);
-  return { isError: true, content: [{ type: 'text' as const, text: message }] };
+  return { isError: true, content: [{ type: 'text' as const, text: wellFormedText(message) }] };
 };
 
 const successResult = (value: unknown) => {
-  const structured = isPlainObject(value) ? value : { result: value ?? null };
+  // Half emojis (cut by any slice) make strict MCP clients reject the whole response.
+  const structured = wellFormedJson(isPlainObject(value) ? value : { result: value ?? null });
   return { content: [{ type: 'text' as const, text: JSON.stringify(structured, null, 2) }], structuredContent: structured };
 };
 

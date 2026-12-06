@@ -3,6 +3,7 @@ import { getDecryptedThreadsToken } from './instagram/auth.service';
 import { processInstagramAutomationEvent, type InstagramAutomationEvent } from './automation.service';
 import { withConversationLock } from './automation-lock';
 import { ValidationError } from '../utils/errors';
+import { truncateText } from '../utils/safe-text';
 
 // Official collection: fbsamples/threads_api/postman/threads-api.postman_collection.json.
 // Public replies only. A reply container must subsequently be published.
@@ -55,7 +56,7 @@ export async function syncThreadsAutomation(userId: string, accountId: string) {
       return { processed: ordered.length, partial };
     } catch (error) {
       const message = error instanceof ValidationError ? error.message : 'Falha ao consultar o Threads. Confira a autorização e tente novamente mais tarde.';
-      await prisma.threadsAccount.update({ where: { id: accountId }, data: { automationSyncError: message.slice(0, 500) } });
+      await prisma.threadsAccount.update({ where: { id: accountId }, data: { automationSyncError: truncateText(message, 500) } });
       throw new ValidationError(message);
     }
   });
