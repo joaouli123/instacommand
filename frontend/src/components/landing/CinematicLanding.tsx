@@ -169,6 +169,7 @@ const JSON_LD = {
       name: "UX Code Desenvolvimento Web",
       url: "https://uxcode.com.br",
       taxID: "66.650.579/0001-46",
+      telephone: "+55 41 98703-8339",
       address: { "@type": "PostalAddress", addressLocality: "Curitiba", addressRegion: "PR", addressCountry: "BR" },
     },
     {
@@ -455,6 +456,9 @@ export function CinematicLanding() {
               administrado pela Meta.
             </p>
             <p>Operado por UX Code Desenvolvimento Web, CNPJ 66.650.579/0001-46, Curitiba, Paraná, Brasil.</p>
+            <p>
+              WhatsApp: <a href="https://wa.me/5541987038339">(41) 98703-8339</a>
+            </p>
           </div>
           <div>
             <h2>Produto</h2>

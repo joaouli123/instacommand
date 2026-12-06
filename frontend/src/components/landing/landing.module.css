@@ -589,11 +589,10 @@
   position: relative;
 }
 
-/* the stage runs past the right edge of the page, like a big screen seen from the side */
+/* the whole screen stays in frame: the window takes the screenshot's own shape */
 .stage {
   position: sticky;
-  top: max(84px, calc(50vh - 340px));
-  width: calc(100% + max(0px, (100vw - 1200px) / 2));
+  top: max(84px, calc(50vh - 320px));
 }
 
 .reel {
@@ -640,14 +639,8 @@
   background: var(--indigoDeep);
 }
 
-.stage .screen {
-  border-top-right-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
 .stage .screenView {
-  aspect-ratio: auto;
-  height: min(600px, calc(100vh - 240px));
+  aspect-ratio: 2290 / 1338;
 }
 
 /* Each scene cuts in like a new shot: a flash of exposure, then it settles and the camera creeps in. */
@@ -666,15 +659,6 @@
 
 .shot img {
   transform-origin: var(--focus, 0 0);
-}
-
-.shot[data-active] img {
-  animation: creep 12s ease-out forwards;
-}
-
-@keyframes creep {
-  from { transform: scale(1); }
-  to { transform: scale(1.05); }
 }
 
 .stageCaption {
