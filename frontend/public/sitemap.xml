@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url><loc>https://uxgram.com.br/</loc><lastmod>2026-12-06</lastmod></url>
+  <url><loc>https://uxgram.com.br/politica-de-privacidade</loc><lastmod>2026-12-06</lastmod>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://uxgram.com.br/politica-de-privacidade"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://uxgram.com.br/privacy-policy"/></url>
+  <url><loc>https://uxgram.com.br/privacy-policy</loc><lastmod>2026-12-06</lastmod>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://uxgram.com.br/politica-de-privacidade"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://uxgram.com.br/privacy-policy"/></url>
+  <url><loc>https://uxgram.com.br/termos-de-servico</loc><lastmod>2026-12-06</lastmod>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://uxgram.com.br/termos-de-servico"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://uxgram.com.br/terms-of-service"/></url>
+  <url><loc>https://uxgram.com.br/terms-of-service</loc><lastmod>2026-12-06</lastmod>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://uxgram.com.br/termos-de-servico"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://uxgram.com.br/terms-of-service"/></url>
+  <url><loc>https://uxgram.com.br/exclusao-de-dados</loc><lastmod>2026-12-06</lastmod>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://uxgram.com.br/exclusao-de-dados"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://uxgram.com.br/data-deletion"/></url>
+  <url><loc>https://uxgram.com.br/data-deletion</loc><lastmod>2026-12-06</lastmod>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://uxgram.com.br/exclusao-de-dados"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://uxgram.com.br/data-deletion"/></url>
+</urlset>
