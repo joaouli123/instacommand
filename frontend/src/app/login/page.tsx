@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -14,6 +14,10 @@ import { LanguageSwitch, useT } from "@/lib/i18n"
 export default function LoginPage() {
   const t = useT()
   const [mode, setMode] = useState<"login" | "register">("login")
+  // /login?criar=1 (the landing's sign-up buttons) opens straight on "create account"
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("criar") === "1") setMode("register")
+  }, [])
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")

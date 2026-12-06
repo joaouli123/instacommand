@@ -1,16 +1,16 @@
 import DashboardPage from "@/components/dashboard/DashboardPage"
-import { ProductOverview } from "@/components/brand/ProductOverview"
+import { CinematicLanding } from "@/components/landing/CinematicLanding"
 import { hasBrowserSessionHint } from "@/lib/browser-session-hint"
 import { publicPageMetadata } from "@/lib/seo"
 
-// Anonymous visitors see the bilingual product overview: this is the page search engines index.
+// Anonymous visitors see the product landing (features, Meta notice, English summary): this is the page search engines index.
 export const metadata = publicPageMetadata({
-  title: "UX Code Social — Gestão de redes sociais",
-  description: "Produto independente da UX Code para agendamento, relatórios e gestão de interações de contas sociais autorizadas. Não é o Instagram nem um produto da Meta.",
+  title: "Agendar posts e gerir redes sociais | UX Code Social",
+  description: "Agende posts no Instagram, Facebook, Threads, X, YouTube e TikTok, responda comentários e veja relatórios. Não é o Instagram nem um produto da Meta.",
   path: "/",
 })
 
 export default async function HomePage() {
   // No account queries or workspace chrome for anonymous visitors.
-  return await hasBrowserSessionHint() ? <DashboardPage /> : <ProductOverview />
+  return await hasBrowserSessionHint() ? <DashboardPage /> : <CinematicLanding />
 }

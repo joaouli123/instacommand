@@ -18,7 +18,10 @@ export function AppShell({ children, hasBrowserSession }: { children: React.Reac
   ].includes(pathname)
     // Client share links are opened by people without an account.
     || pathname.startsWith("/share/")
-    || (pathname === "/" && !hasBrowserSession)
+  // The landing for visitors brings its own header, <main> and footer.
+  if (pathname === "/" && !hasBrowserSession) {
+    return <div className="min-h-dvh w-full">{children}</div>
+  }
   if (isPublicPage) {
     return <main className="min-h-dvh w-full">{children}</main>
   }

@@ -1,0 +1,1097 @@
+/*
+ * Landing page for visitors without a session (uxgram.com.br).
+ * Idea: a screening room with the lights on. Every screen on the page is a real screenshot of the product,
+ * taken from an example account. The hero opens like a film: the bars lift, a projector beam comes down and
+ * the whole app lands on screen out of focus, tilted, and straightens up as the visitor scrolls (the wide shot).
+ * The feature tour then cuts between close-ups of each screen. Everything else stays quiet.
+ */
+
+.landing {
+  --papel: #f6f6fa;
+  --tela: #ffffff;
+  --tela2: #f0f0f7;
+  --tinta: #15153a;
+  --apagado: #575a7b;
+  --linha: rgb(21 21 58 / 0.1);
+  --indigo: #5b5cf0;
+  --indigoDeep: #4f46e5;
+  --indigoFundo: #ecebff;
+  --ambar: #f5a524;
+  --ambarTexto: #8f5400;
+  --sombra: 0 1px 2px rgb(21 21 58 / 0.06), 0 40px 90px -40px rgb(49 46 129 / 0.4);
+  position: relative;
+  isolation: isolate;
+  overflow-x: clip;
+  min-height: 100dvh;
+  background: var(--papel);
+  color: var(--tinta);
+  font-family: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  font-variation-settings: "wdth" 100;
+  -webkit-font-smoothing: antialiased;
+}
+
+.landing a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.landing :focus-visible {
+  outline: 2px solid var(--indigoDeep);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.landing ::selection {
+  background: var(--indigoDeep);
+  color: #fff;
+}
+
+/* Film grain over the whole page (an SVG noise tile that jitters), barely there on paper. */
+.grain {
+  position: fixed;
+  inset: -100%;
+  z-index: 50;
+  pointer-events: none;
+  opacity: 0.045;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: grain 0.9s steps(5) infinite;
+}
+
+@keyframes grain {
+  0% { transform: translate(0, 0); }
+  20% { transform: translate(-3%, 2%); }
+  40% { transform: translate(2%, -3%); }
+  60% { transform: translate(-2%, -1%); }
+  80% { transform: translate(3%, 3%); }
+  100% { transform: translate(0, 0); }
+}
+
+/* Cinema bars that open when the page loads. */
+.letterbox::before,
+.letterbox::after {
+  content: "";
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  height: 11vh;
+  background: var(--tinta);
+  pointer-events: none;
+  animation: letterbox 0.9s 0.6s cubic-bezier(0.7, 0, 0.2, 1) forwards;
+}
+
+.letterbox::before {
+  top: 0;
+  transform-origin: top;
+}
+
+.letterbox::after {
+  bottom: 0;
+  transform-origin: bottom;
+}
+
+@keyframes letterbox {
+  to { transform: scaleY(0); visibility: hidden; }
+}
+
+/* ---------- header ---------- */
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: rgb(246 246 250 / 0.82);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  border-bottom: 1px solid var(--linha);
+}
+
+.headerInner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 1rem;
+  white-space: nowrap;
+}
+
+.brandMark {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--indigoDeep);
+  color: #fff;
+}
+
+.nav {
+  display: flex;
+  gap: 24px;
+  margin-left: auto;
+  font-size: 0.9375rem;
+  color: var(--apagado);
+}
+
+.nav a:hover {
+  color: var(--tinta);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 900px) {
+  .nav { display: none; }
+  .actions { margin-left: auto; }
+}
+
+@media (max-width: 480px) {
+  .headerInner { padding: 10px 16px; gap: 12px; }
+  .header .brandName { display: none; }
+}
+
+@media (max-width: 370px) {
+  .hideXs { display: none; }
+}
+
+/* ---------- buttons ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 22px;
+  border-radius: 999px;
+  font-weight: 650;
+  font-size: 0.9375rem;
+  white-space: nowrap;
+  transition: background-color 0.2s, box-shadow 0.2s;
+}
+
+.btnPrimary {
+  background: var(--indigoDeep);
+  color: #fff !important;
+  box-shadow: 0 8px 22px -10px rgb(79 70 229 / 0.7);
+}
+
+.btnPrimary:hover {
+  background: #4338ca;
+  box-shadow: 0 10px 30px -8px rgb(79 70 229 / 0.75);
+}
+
+.btnGhost {
+  background: var(--tela);
+  box-shadow: inset 0 0 0 1px rgb(21 21 58 / 0.16);
+}
+
+.btnGhost:hover {
+  background: var(--tela2);
+}
+
+.btnSmall {
+  height: 38px;
+  padding: 0 16px;
+  font-size: 0.875rem;
+}
+
+/* ---------- hero ---------- */
+
+.hero {
+  position: relative;
+  padding: 88px 24px 0;
+  overflow: hidden;
+}
+
+/* Projector light coming down onto the screen. */
+.beam {
+  position: absolute;
+  z-index: -1;
+  top: -12%;
+  left: 50%;
+  width: 1700px;
+  height: 135%;
+  translate: -50% 0;
+  pointer-events: none;
+  background: conic-gradient(from 180deg at 50% 0%, transparent 156deg, rgb(245 165 36 / 0.13) 168deg, rgb(91 92 240 / 0.2) 180deg, rgb(245 165 36 / 0.13) 192deg, transparent 204deg);
+  filter: blur(26px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent 88%);
+  mask-image: linear-gradient(to bottom, #000 30%, transparent 88%);
+  opacity: 0;
+  animation: fadeIn 1.8s 0.2s ease-out forwards;
+}
+
+@keyframes fadeIn {
+  to { opacity: 1; }
+}
+
+.heroInner {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.h1 {
+  margin: 0;
+  font-size: clamp(3rem, 9vw, 8rem);
+  font-weight: 800;
+  font-variation-settings: "wdth" 68;
+  line-height: 0.9;
+  letter-spacing: -0.015em;
+}
+
+.h1Line {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.06em;
+}
+
+.h1Line > span {
+  display: block;
+  text-wrap: balance;
+  transform: translateY(105%);
+  animation: rise 1s 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+.h1Line + .h1Line > span {
+  animation-delay: 0.35s;
+}
+
+@keyframes rise {
+  to { transform: translateY(0); }
+}
+
+.heroRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 32px 56px;
+  align-items: end;
+  margin-top: 36px;
+  padding-top: 28px;
+  border-top: 1px solid var(--linha);
+  opacity: 0;
+  animation: fadeIn 0.8s 0.6s ease-out forwards;
+}
+
+.heroSub {
+  margin: 0;
+  max-width: 56ch;
+  font-size: 1.1875rem;
+  line-height: 1.55;
+  color: var(--apagado);
+}
+
+.heroSub strong {
+  color: var(--tinta);
+  font-weight: 600;
+}
+
+.heroCta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.heroNote {
+  margin: 14px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--apagado);
+}
+
+@media (max-width: 860px) {
+  .hero { padding-top: 56px; }
+  .heroRow { grid-template-columns: 1fr; }
+}
+
+/* ---------- the wide shot: the whole app on screen ---------- */
+
+.heroStage {
+  position: relative;
+  max-width: 1240px;
+  margin: 64px auto 0;
+  perspective: 1700px;
+}
+
+/* the screen's shadow on the floor, so it reads as an object under the light */
+.heroScreen::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 8%;
+  right: 8%;
+  bottom: -30px;
+  height: 80px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(49 46 129 / 0.22), transparent);
+  filter: blur(8px);
+}
+
+.heroScreen {
+  position: relative;
+  transform-origin: 50% 0%;
+  transform: rotateX(18deg) scale(0.93);
+  opacity: 0;
+  filter: blur(10px);
+  animation: land 1.4s 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+/* lands out of focus and the focus is pulled in as it settles */
+@keyframes land {
+  from { opacity: 0; translate: 0 56px; filter: blur(10px); }
+  60% { filter: blur(2px); }
+  to { opacity: 1; translate: 0 0; filter: blur(0); }
+}
+
+/* Lies tilted under the projector and straightens up as the page scrolls. */
+@supports (animation-timeline: scroll()) {
+  .heroScreen {
+    animation: land 1.4s 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) forwards, untilt linear both;
+    animation-timeline: auto, scroll(root);
+    animation-range: normal, 0 70vh;
+  }
+}
+
+@keyframes untilt {
+  from { transform: rotateX(18deg) scale(0.93); }
+  to { transform: rotateX(0deg) scale(1); }
+}
+
+/* one pass of light across the glass when the screen lands */
+.heroScreen .screenView::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.55) 48%, rgb(255 236 200 / 0.35) 52%, transparent 65%);
+  transform: translateX(-100%);
+  animation: glint 1.6s 1.9s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes glint {
+  to { transform: translateX(100%); }
+}
+
+.heroCaption {
+  margin: 44px 0 0;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: var(--apagado);
+}
+
+/* ---------- a browser window around every screenshot ---------- */
+
+.screen {
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--tela);
+  box-shadow: 0 0 0 1px var(--linha), var(--sombra);
+}
+
+.chrome {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 52px;
+  align-items: center;
+  height: 38px;
+  padding: 0 14px;
+  background: var(--tela2);
+  border-bottom: 1px solid var(--linha);
+}
+
+.dots {
+  display: flex;
+  gap: 6px;
+}
+
+.dots i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: rgb(21 21 58 / 0.14);
+}
+
+.address {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  justify-self: center;
+  width: min(100%, 340px);
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 7px;
+  background: var(--tela);
+  box-shadow: inset 0 0 0 1px var(--linha);
+  font-size: 0.75rem;
+  color: var(--apagado);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.address svg {
+  flex: none;
+  color: rgb(21 21 58 / 0.4);
+}
+
+.screenView {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: var(--ratio, 16 / 10);
+  background: #f8fafc;
+}
+
+.screenView img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+}
+
+/* ---------- sections ---------- */
+
+/* menu links land below the fixed header */
+.landing [id] {
+  scroll-margin-top: 88px;
+}
+
+.section {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 128px 24px;
+}
+
+.sectionTight {
+  padding-top: 0;
+}
+
+@media (max-width: 760px) {
+  .section { padding-top: 88px; padding-bottom: 88px; }
+  .sectionTight { padding-top: 0; }
+}
+
+.h2 {
+  margin: 0;
+  max-width: 20ch;
+  text-wrap: balance;
+  font-size: clamp(2.25rem, 5.2vw, 4.25rem);
+  font-weight: 800;
+  font-variation-settings: "wdth" 72;
+  line-height: 0.96;
+  letter-spacing: -0.01em;
+}
+
+.lead {
+  margin: 22px 0 0;
+  max-width: 60ch;
+  font-size: 1.125rem;
+  color: var(--apagado);
+}
+
+.lead a,
+.inlineLink {
+  color: var(--tinta);
+  text-decoration: underline !important;
+  text-decoration-color: rgb(79 70 229 / 0.45) !important;
+  text-underline-offset: 3px;
+}
+
+/* ---------- scenes (features): close-ups of each screen ---------- */
+
+.scenes {
+  display: grid;
+  grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
+  gap: 56px;
+  margin-top: 40px;
+}
+
+.scene {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 88vh;
+  padding: 40px 0;
+  transition: opacity 0.45s ease;
+}
+
+/* With JavaScript running on a wide screen, only the scene on the stage stays lit. */
+@media (min-width: 1024px) {
+  .scenes[data-ready] .scene:not([data-active]) {
+    opacity: 0.3;
+  }
+}
+
+.sceneLabel {
+  margin: 0 0 14px;
+  color: var(--indigoDeep);
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.sceneTitle {
+  margin: 0;
+  font-size: clamp(1.75rem, 3vw, 2.625rem);
+  font-weight: 750;
+  font-variation-settings: "wdth" 78;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+
+.sceneBody {
+  margin: 18px 0 0;
+  max-width: 46ch;
+  color: var(--apagado);
+}
+
+.points {
+  display: grid;
+  gap: 10px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.points svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--indigoDeep);
+}
+
+.sceneInline {
+  display: none;
+}
+
+.stageColumn {
+  position: relative;
+}
+
+/* the stage runs past the right edge of the page, like a big screen seen from the side */
+.stage {
+  position: sticky;
+  top: max(84px, calc(50vh - 340px));
+  width: calc(100% + max(0px, (100vw - 1200px) / 2));
+}
+
+.reel {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  max-width: 640px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.reel button {
+  position: relative;
+  width: 100%;
+  padding: 12px 0 0;
+  border: 0;
+  background: none;
+  color: var(--apagado);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.reel button::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: 3px;
+  background: rgb(21 21 58 / 0.12);
+  transition: background-color 0.3s;
+}
+
+.reel button:hover,
+.reel button[aria-current="step"] {
+  color: var(--tinta);
+}
+
+.reel button[aria-current="step"]::before {
+  background: var(--indigoDeep);
+}
+
+.stage .screen {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.stage .screenView {
+  aspect-ratio: auto;
+  height: min(600px, calc(100vh - 240px));
+}
+
+/* Each scene cuts in like a new shot: a flash of exposure, then it settles and the camera creeps in. */
+.shot {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  filter: brightness(1.35) saturate(0.5) blur(4px);
+  transition: opacity 0.45s ease, filter 0.6s ease;
+}
+
+.shot[data-active] {
+  opacity: 1;
+  filter: none;
+}
+
+.shot img {
+  transform-origin: var(--focus, 0 0);
+}
+
+.shot[data-active] img {
+  animation: creep 12s ease-out forwards;
+}
+
+@keyframes creep {
+  from { transform: scale(1); }
+  to { transform: scale(1.05); }
+}
+
+.stageCaption {
+  margin: 12px 4px 0;
+  font-size: 0.8125rem;
+  color: var(--apagado);
+}
+
+@media (max-width: 1023px) {
+  .scenes { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 16px; }
+  .stageColumn { display: none; }
+  .scene { min-height: 0; padding: 56px 0 0; }
+  .sceneInline { display: block; margin-top: 28px; }
+}
+
+.inlineCaption {
+  margin: 28px 0 0;
+  font-size: 0.8125rem;
+  color: var(--apagado);
+}
+
+@media (min-width: 1024px) {
+  .inlineCaption { display: none; }
+}
+
+/* ---------- AI assistant (MCP) ---------- */
+
+.assistant {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 64px;
+  align-items: center;
+}
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px;
+  border-radius: 22px;
+  background: radial-gradient(100% 70% at 100% 0%, rgb(91 92 240 / 0.08), transparent 60%), var(--tela);
+  box-shadow: 0 0 0 1px var(--linha), var(--sombra);
+  font-size: 0.9375rem;
+}
+
+.chatMsg {
+  max-width: 86%;
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: 16px 16px 16px 4px;
+  background: var(--tela2);
+  line-height: 1.5;
+}
+
+.chatMine {
+  align-self: flex-end;
+  border-radius: 16px 16px 4px 16px;
+  background: var(--indigoDeep);
+  color: #fff;
+}
+
+.chatTool {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: var(--tela);
+  box-shadow: inset 0 0 0 1px var(--linha);
+  color: var(--apagado);
+  font-size: 0.8125rem;
+}
+
+.chatTool strong {
+  color: var(--tinta);
+  font-weight: 600;
+}
+
+.chatDone {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.chatDone svg {
+  flex: none;
+  margin-top: 3px;
+  color: #16a34a;
+}
+
+/* The conversation plays as the visitor scrolls to it (only where the browser supports it). */
+@supports (animation-timeline: view()) {
+  .chat > * {
+    animation: chatIn linear both;
+    animation-timeline: view();
+  }
+  .chat > :nth-child(1) { animation-range: entry 10% cover 22%; }
+  .chat > :nth-child(2) { animation-range: entry 30% cover 28%; }
+  .chat > :nth-child(3) { animation-range: entry 50% cover 34%; }
+  .chat > :nth-child(4) { animation-range: entry 70% cover 40%; }
+  .chat > :nth-child(5) { animation-range: entry 90% cover 46%; }
+}
+
+@keyframes chatIn {
+  from { opacity: 0; translate: 0 14px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+.toolList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 26px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.toolList li {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--tela);
+  box-shadow: inset 0 0 0 1px var(--linha);
+  font-size: 0.8125rem;
+  color: var(--apagado);
+}
+
+@media (max-width: 1023px) {
+  .assistant { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+}
+
+/* ---------- networks ---------- */
+
+.networks {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin: 40px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--linha);
+  border-bottom: 1px solid var(--linha);
+}
+
+.networks li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 30px 8px;
+  border-left: 1px solid var(--linha);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.networks li:first-child {
+  border-left: 0;
+}
+
+@media (max-width: 760px) {
+  .networks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .networks li:nth-child(4) { border-left: 0; }
+  .networks li:nth-child(n + 4) { border-top: 1px solid var(--linha); }
+}
+
+/* ---------- how to connect ---------- */
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 40px;
+  margin: 48px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  counter-increment: step;
+  padding-top: 22px;
+  border-top: 2px solid var(--linha);
+}
+
+.steps li::before {
+  content: counter(step);
+  display: block;
+  margin-bottom: 14px;
+  font-size: 3rem;
+  font-weight: 800;
+  font-variation-settings: "wdth" 62;
+  line-height: 1;
+  color: var(--indigoDeep);
+}
+
+.steps h3 {
+  margin: 0;
+  font-size: 1.3125rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.steps p {
+  margin: 10px 0 0;
+  color: var(--apagado);
+  font-size: 0.9375rem;
+}
+
+.warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 40px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: #fff7e8;
+  box-shadow: inset 0 0 0 1px rgb(245 165 36 / 0.45);
+  font-size: 0.9375rem;
+}
+
+.warning svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--ambarTexto);
+}
+
+@media (max-width: 860px) {
+  .steps { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+}
+
+/* ---------- FAQ ---------- */
+
+.faq {
+  margin-top: 40px;
+  border-top: 1px solid var(--linha);
+}
+
+.faq details {
+  border-bottom: 1px solid var(--linha);
+}
+
+.faq summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 0;
+  font-size: 1.1875rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq summary svg {
+  flex: none;
+  color: var(--apagado);
+  transition: transform 0.25s;
+}
+
+.faq details[open] summary svg {
+  transform: rotate(45deg);
+  color: var(--indigoDeep);
+}
+
+.faq details p {
+  margin: -6px 0 24px;
+  max-width: 68ch;
+  color: var(--apagado);
+}
+
+/* ---------- English + final call ---------- */
+
+.english {
+  display: grid;
+  grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
+  gap: 40px;
+  padding-top: 48px;
+  border-top: 1px solid var(--linha);
+}
+
+.english h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variation-settings: "wdth" 80;
+}
+
+.english p {
+  margin: 0 0 14px;
+  color: var(--apagado);
+  font-size: 0.9375rem;
+}
+
+@media (max-width: 860px) {
+  .english { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
+
+.finale {
+  position: relative;
+  overflow: hidden;
+  padding: 140px 24px;
+  text-align: center;
+  border-top: 1px solid var(--linha);
+}
+
+.finale::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  bottom: -320px;
+  width: 900px;
+  height: 520px;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(245 165 36 / 0.2), rgb(91 92 240 / 0.16) 55%, transparent);
+  filter: blur(10px);
+}
+
+.finale .h2 {
+  margin: 0 auto;
+}
+
+.finale .heroCta {
+  justify-content: center;
+  margin-top: 36px;
+}
+
+@media (max-width: 760px) {
+  .finale { padding-top: 96px; padding-bottom: 104px; }
+}
+
+/* ---------- footer ---------- */
+
+.footer {
+  border-top: 1px solid var(--linha);
+  background: #ededf5;
+  font-size: 0.875rem;
+  color: var(--apagado);
+}
+
+.footerInner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 48px 24px 56px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr));
+  gap: 32px;
+}
+
+.footer h2 {
+  margin: 0 0 12px;
+  font-size: 0.875rem;
+  font-weight: 650;
+  color: var(--tinta);
+}
+
+.footerBrand {
+  margin-bottom: 14px;
+  color: var(--tinta);
+}
+
+.footer p {
+  margin: 0 0 10px;
+  line-height: 1.55;
+}
+
+.footer ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.footer a:hover {
+  color: var(--tinta);
+}
+
+@media (max-width: 760px) {
+  .footerInner { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------- reduced motion: every moving part rests in a readable state ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .grain,
+  .beam,
+  .heroRow,
+  .h1Line > span,
+  .heroScreen,
+  .heroScreen .screenView::after,
+  .shot img,
+  .chat > * {
+    animation: none !important;
+  }
+  .letterbox::before,
+  .letterbox::after,
+  .heroScreen .screenView::after {
+    display: none;
+  }
+  .beam,
+  .heroRow,
+  .heroScreen {
+    opacity: 1;
+  }
+  .h1Line > span,
+  .heroScreen {
+    transform: none;
+    filter: none;
+  }
+  .shot,
+  .scene,
+  .faq summary svg {
+    transition: none;
+  }
+}
