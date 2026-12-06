@@ -6,7 +6,7 @@ import { isIP } from 'node:net';
 type Settings = { backendOrigin: string; frontendOrigin: string; production: boolean; proxySecret?: string };
 const defaults: Settings = {
   backendOrigin: process.env.BROWSER_API_UPSTREAM || BACKEND_ORIGIN,
-  frontendOrigin: process.env.FRONTEND_URL || (process.env.NODE_ENV === 'production' ? 'https://instagram.uxcode.com.br' : 'http://localhost:3000'),
+  frontendOrigin: process.env.FRONTEND_URL || (process.env.NODE_ENV === 'production' ? 'https://uxgram.com.br' : 'http://localhost:3000'),
   production: process.env.NODE_ENV === 'production',
   proxySecret: process.env.BROWSER_PROXY_SECRET,
 };

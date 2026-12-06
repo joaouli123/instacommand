@@ -1,8 +1,7 @@
 // Older public addresses of the panel. Visitors there are sent to FRONTEND_URL,
 // so sessions (host-only cookies) and OAuth returns always land on one host.
+// instagram.uxcode.com.br was switched off in 12/2026 (no domain, no DNS record).
 export const LEGACY_FRONTEND_HOSTS = [
-  'instagram.uxcode.com.br',
-  'www.instagram.uxcode.com.br',
   'instacommand.179.198.98.63.sslip.io',
   'www.uxgram.com.br',
 ]

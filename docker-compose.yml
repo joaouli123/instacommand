@@ -55,8 +55,8 @@ services:
       AI_BASE_URL: ${AI_BASE_URL:-https://api.openai.com/v1}
       AI_MODEL: ${AI_MODEL:-gpt-4o-mini}
       BACKEND_URL: ${BACKEND_URL:-https://api-instacommand.179.198.98.63.sslip.io}
-      FRONTEND_URL: ${FRONTEND_URL:-https://instagram.uxcode.com.br}
-      CORS_ORIGINS: ${CORS_ORIGINS:-https://instagram.uxcode.com.br}
+      FRONTEND_URL: ${FRONTEND_URL:-https://uxgram.com.br}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://uxgram.com.br}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
       FB_REDIRECT_URI: ${FB_REDIRECT_URI:-}

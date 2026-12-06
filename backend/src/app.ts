@@ -44,8 +44,6 @@ export function createApp() {
     env.FRONTEND_URL.replace(/\/$/, ''),
     'https://uxgram.com.br',
     'https://www.uxgram.com.br',
-    'http://instagram.uxcode.com.br',
-    'https://instagram.uxcode.com.br',
     'http://instacommand.179.198.98.63.sslip.io',
     'https://instacommand.179.198.98.63.sslip.io',
   ]);
