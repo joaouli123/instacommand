@@ -1,0 +1,38 @@
+# UX Code Social
+
+> Painel web para criar, agendar e publicar posts no Instagram, Facebook, Threads, X, YouTube e TikTok, responder comentários e mensagens com automações e ver relatórios por rede. Produto independente da UX Code (Curitiba, PR). Não é o Instagram nem um produto da Meta, e não é afiliado, patrocinado ou administrado pela Meta.
+
+Endereço: https://uxgram.com.br
+
+## O que o sistema faz
+
+- Criar: posts de feed, carrossel, Reels, Stories e só texto; uma publicação para várias contas e redes; legenda e conteúdo sugeridos por IA, revisados antes de sair.
+- Agendar: calendário com tudo o que está agendado e publicado; plano do dia com três sugestões de post (legenda, chamada, horário e ideia de Story) guardadas como rascunho.
+- Responder: regras para comentários e mensagens (todos ou por palavra-chave); resposta por modelo pronto ou por IA, em público, no privado ou por mensagem direta, nas redes que permitem; fila de revisão; cada conversa no robô, com uma pessoa ou pausada.
+- Medir: relatórios por rede e por período, exportação em CSV e PDF e link de compartilhamento que o cliente abre sem entrar no sistema.
+- Pesquisar: concorrentes no Instagram e no YouTube, hashtags acompanhadas e tendências do YouTube.
+- Várias empresas ou clientes: cada empresa tem o seu espaço, com as próprias contas, posts e relatórios.
+- Assistente de IA: servidor MCP para assistentes compatíveis, como o Claude. O assistente pede confirmação antes de publicar, apagar ou responder em nome do usuário. Também há envio de fotos e vídeos pela linha de comando.
+
+## Como as contas se conectam
+
+A conexão de cada rede é feita na página oficial da plataforma (OAuth). O sistema nunca pede a senha do Instagram, do Facebook ou de outra rede. O que dá para fazer em cada rede depende das permissões aprovadas pelo usuário e do que a plataforma libera para integrações. Qualquer rede pode ser desconectada pelo painel.
+
+## Páginas
+
+- [Início](https://uxgram.com.br/): funções, telas reais numa conta de exemplo e perguntas frequentes.
+- [Sobre o serviço](https://uxgram.com.br/sobre): resumo bilíngue do produto, da empresa e do suporte.
+- [Criar conta](https://uxgram.com.br/login?criar=1)
+- [Política de Privacidade](https://uxgram.com.br/politica-de-privacidade) / [Privacy Policy](https://uxgram.com.br/privacy-policy)
+- [Termos de Serviço](https://uxgram.com.br/termos-de-servico) / [Terms of Service](https://uxgram.com.br/terms-of-service)
+- [Exclusão de dados](https://uxgram.com.br/exclusao-de-dados) / [Data Deletion](https://uxgram.com.br/data-deletion)
+
+## Empresa
+
+- Operado por UX Code Desenvolvimento Web, CNPJ 66.650.579/0001-46, Curitiba, Paraná, Brasil.
+- Site da empresa: https://uxcode.com.br
+- WhatsApp: (41) 98703-8339 (https://wa.me/5541987038339)
+
+## In English
+
+UX Code Social is an independent web panel by UX Code (Curitiba, Brazil) to create, schedule and publish posts on Instagram, Facebook, Threads, X, YouTube and TikTok, answer comments and messages with automations, and read per-network reports. Accounts connect through each platform's official authorization page. It is not Instagram and is not affiliated with, sponsored by or operated by Meta.

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type CSSProperties } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Check } from "lucide-react"
 import { Screen, ShotImage, type Shot } from "./Screen"
 import styles from "./landing.module.css"
@@ -93,14 +93,13 @@ export function Scenes({ scenes, caption }: { scenes: SceneData[]; caption: stri
               </li>
             ))}
           </ol>
-          <Screen path={scenes[active].shot.path}>
+          <Screen path={scenes[active].shot.path} ratio={`${scenes[active].shot.width} / ${scenes[active].shot.height}`}>
             {scenes.map((scene, i) => (
               <div
                 key={scene.id}
                 className={styles.shot}
                 data-active={i === active ? "" : undefined}
                 aria-hidden={i === active ? undefined : true}
-                style={scene.shot.focus ? ({ "--focus": scene.shot.focus } as CSSProperties) : undefined}
               >
                 <ShotImage shot={scene.shot} sizes="(min-width: 1024px) 64vw, 1px" />
               </div>

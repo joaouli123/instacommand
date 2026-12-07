@@ -10,8 +10,6 @@ export type Shot = {
   alt: string
   width: number
   height: number
-  /** where the camera creeps in on the stage (a CSS transform-origin) */
-  focus?: string
 }
 
 export function ShotImage({ shot, sizes, priority = false }: { shot: Shot; sizes: string; priority?: boolean }) {

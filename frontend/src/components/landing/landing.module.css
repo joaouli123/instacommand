@@ -103,9 +103,11 @@
   position: sticky;
   top: 0;
   z-index: 30;
-  background: rgb(246 246 250 / 0.82);
-  backdrop-filter: blur(14px) saturate(1.4);
+  /* nearly opaque: where the blur is not drawn, the text scrolling underneath must not show through */
+  background: rgb(246 246 250 / 0.94);
+  /* prefixed first: the build keeps only the last of the two, and Chrome reads only the standard one */
   -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
   border-bottom: 1px solid var(--linha);
 }
 
@@ -589,10 +591,13 @@
   position: relative;
 }
 
-/* the whole screen stays in frame: the window takes the screenshot's own shape */
+/* The whole screen stays in frame: the window takes the screenshot's own shape, and on short screens it narrows
+   so the window, the reel above it and the caption below all fit between the header and the bottom edge. */
 .stage {
   position: sticky;
   top: max(84px, calc(50vh - 320px));
+  width: min(100%, calc((100vh - 236px) * 1.345));
+  margin-inline: auto;
 }
 
 .reel {
@@ -639,11 +644,7 @@
   background: var(--indigoDeep);
 }
 
-.stage .screenView {
-  aspect-ratio: 2290 / 1338;
-}
-
-/* Each scene cuts in like a new shot: a flash of exposure, then it settles and the camera creeps in. */
+/* Each scene cuts in like a new shot: a flash of exposure, then it settles. */
 .shot {
   position: absolute;
   inset: 0;
@@ -655,10 +656,6 @@
 .shot[data-active] {
   opacity: 1;
   filter: none;
-}
-
-.shot img {
-  transform-origin: var(--focus, 0 0);
 }
 
 .stageCaption {
@@ -1043,6 +1040,9 @@
 
 @media (max-width: 760px) {
   .footerInner { grid-template-columns: minmax(0, 1fr); }
+  /* bigger targets for a thumb: each link gets its own row of about 34px */
+  .footer ul { gap: 0; }
+  .footer li a { display: inline-block; padding: 6px 0; }
 }
 
 /* ---------- reduced motion: every moving part rests in a readable state ---------- */

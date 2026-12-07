@@ -3,7 +3,7 @@ import Link from "next/link"
 import { Archivo } from "next/font/google"
 import { SiFacebook, SiInstagram, SiThreads, SiTiktok, SiX, SiYoutube } from "@icons-pack/react-simple-icons"
 import { Check, Command, KeyRound, Plug, Plus } from "lucide-react"
-import { SITE_NAME, SITE_URL } from "@/lib/seo"
+import { SHARE_IMAGE, SITE_NAME, SITE_URL } from "@/lib/seo"
 import { Scenes, type SceneData } from "./Scenes"
 import { Screen, ShotImage, type Shot } from "./Screen"
 import styles from "./landing.module.css"
@@ -12,6 +12,7 @@ import styles from "./landing.module.css"
 const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-archivo", display: "swap" })
 
 const SIGN_UP = "/login?criar=1"
+const WHATSAPP = "https://wa.me/5541987038339"
 const ORG_ID = "https://uxcode.com.br/#organization"
 
 // Every screen on the page is a real screenshot of the product, taken from an example account with made-up data.
@@ -44,10 +45,9 @@ const SCENES: SceneData[] = [
     shot: {
       name: "criar",
       path: "/composer",
-      alt: "Tela de criação de post do UX Code Social numa conta de exemplo: texto do post, mídias escolhidas e a prévia de como fica no Instagram.",
-      width: 2270,
-      height: 1320,
-      focus: "12% 30%",
+      alt: "Tela de criação de post do UX Code Social numa conta de exemplo: as etapas, o texto do post e a prévia de como ele fica no Instagram.",
+      width: 2368,
+      height: 1760,
     },
   },
   {
@@ -60,9 +60,8 @@ const SCENES: SceneData[] = [
       name: "agendar",
       path: "/calendar",
       alt: "Calendário do UX Code Social numa conta de exemplo, com os posts agendados e publicados de cada dia e a rede de cada um.",
-      width: 2302,
-      height: 1338,
-      focus: "20% 30%",
+      width: 2368,
+      height: 1760,
     },
   },
   {
@@ -79,9 +78,8 @@ const SCENES: SceneData[] = [
       name: "responder",
       path: "/automations",
       alt: "Conversas do UX Code Social numa conta de exemplo: a lista de mensagens e comentários e uma conversa respondida automaticamente pelo robô.",
-      width: 2290,
-      height: 1338,
-      focus: "45% 40%",
+      width: 2368,
+      height: 1760,
     },
   },
   {
@@ -94,9 +92,8 @@ const SCENES: SceneData[] = [
       name: "medir",
       path: "/analytics",
       alt: "Relatório do Instagram no UX Code Social numa conta de exemplo: seguidores, alcance, visualizações e interações comparados ao período anterior.",
-      width: 2290,
-      height: 1338,
-      focus: "20% 70%",
+      width: 2368,
+      height: 1760,
     },
   },
   {
@@ -109,9 +106,8 @@ const SCENES: SceneData[] = [
       name: "pesquisar",
       path: "/competitors",
       alt: "Comparativo de concorrentes do UX Code Social numa conta de exemplo: seguidores, engajamento e frequência de posts de cada perfil.",
-      width: 2290,
-      height: 1338,
-      focus: "20% 60%",
+      width: 2368,
+      height: 1760,
     },
   },
 ]
@@ -164,13 +160,25 @@ const JSON_LD = {
   "@context": "https://schema.org",
   "@graph": [
     {
+      // Same company node as uxcode.com.br (same @id and names), so search engines join the two sites.
       "@type": "Organization",
       "@id": ORG_ID,
-      name: "UX Code Desenvolvimento Web",
-      url: "https://uxcode.com.br",
+      name: "UX Code",
+      legalName: "UX Code Desenvolvimento Web",
+      url: "https://uxcode.com.br/",
+      logo: "https://uxcode.com.br/assets/img/logo-uxcode.png",
       taxID: "66.650.579/0001-46",
-      telephone: "+55 41 98703-8339",
+      telephone: "+55-41-98703-8339",
       address: { "@type": "PostalAddress", addressLocality: "Curitiba", addressRegion: "PR", addressCountry: "BR" },
+      contactPoint: {
+        "@type": "ContactPoint",
+        contactType: "customer service",
+        telephone: "+55-41-98703-8339",
+        url: WHATSAPP,
+        areaServed: "BR",
+        availableLanguage: ["Portuguese", "English"],
+      },
+      sameAs: ["https://www.instagram.com/_uxcode/", "https://www.linkedin.com/company/ux-code/"],
     },
     {
       "@type": "WebSite",
@@ -181,6 +189,26 @@ const JSON_LD = {
       publisher: { "@id": ORG_ID },
     },
     {
+      "@type": "WebPage",
+      "@id": `${SITE_URL}/#webpage`,
+      url: `${SITE_URL}/`,
+      name: `Agendar posts e gerir redes sociais | ${SITE_NAME}`,
+      description: DESCRIPTION,
+      inLanguage: "pt-BR",
+      isPartOf: { "@id": `${SITE_URL}/#website` },
+      about: { "@id": `${SITE_URL}/#app` },
+      primaryImageOfPage: { "@id": `${SITE_URL}/#painel` },
+      publisher: { "@id": ORG_ID },
+    },
+    {
+      "@type": "ImageObject",
+      "@id": `${SITE_URL}/#painel`,
+      contentUrl: `${SITE_URL}/landing/${HERO_SHOT.name}-l.webp`,
+      width: HERO_SHOT.width,
+      height: HERO_SHOT.height,
+      caption: HERO_SHOT.alt,
+    },
+    {
       "@type": "SoftwareApplication",
       "@id": `${SITE_URL}/#app`,
       name: SITE_NAME,
@@ -189,6 +217,8 @@ const JSON_LD = {
       applicationCategory: "BusinessApplication",
       operatingSystem: "Web",
       inLanguage: "pt-BR",
+      screenshot: { "@id": `${SITE_URL}/#painel` },
+      image: `${SITE_URL}${SHARE_IMAGE.url}`,
       featureList: [
         "Criação de posts de feed, carrossel, Reels, Stories e texto",
         "Agendamento e calendário de publicações",
@@ -457,7 +487,7 @@ export function CinematicLanding() {
             </p>
             <p>Operado por UX Code Desenvolvimento Web, CNPJ 66.650.579/0001-46, Curitiba, Paraná, Brasil.</p>
             <p>
-              WhatsApp: <a href="https://wa.me/5541987038339">(41) 98703-8339</a>
+              WhatsApp: <a href={WHATSAPP}>(41) 98703-8339</a>
             </p>
           </div>
           <div>
