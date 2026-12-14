@@ -5,7 +5,7 @@ import { DEFAULT_TIMEZONE } from './tool-kit';
 export const PUBLISHING_GUIDE = {
   workflow: [
     '1. get_workspace_overview para obter accountId (Instagram), threadsAccountId e permissões.',
-    '2. Mídias: imagem anexada no chat ou gerada → create_media_upload_link (usuário envia pelo link) + get_uploaded_media; URL pública direta → pode ir direto em mediaUrls (é importada). Nunca reutilize URLs antigas sem conferir.',
+    '2. Mídias geradas ou anexadas no ChatGPT/Codex: com acesso aos bytes, envie diretamente por upload_media_base64 (até 15 MB por arquivo, 18 MB por lote), sem imprimir base64. Com arquivo local e shell, use create_media_upload_link e o curl retornado, depois get_uploaded_media. Para URL pública direta use mediaUrls. Só peça envio manual pelo link se não tiver acesso ao arquivo. Preserve a ordem e nunca invente URLs ou substitua por outras imagens.',
     '3. create_post com status DRAFT. Mostre ao usuário: redes, formato, legenda final (captionAsPublished), mídias e data/hora.',
     '4. Após confirmação: schedule_post (agendar) ou publish_post_now (publicar agora, confirm=true).',
     '5. Confira o resultado com get_post. Nunca repita uma publicação de resultado incerto sem checar o status.',

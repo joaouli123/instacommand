@@ -269,12 +269,13 @@ export const handleOAuthCallback = async (code: string, userId: string) => {
 
   // Meta paginates this endpoint. Follow every page so a customer can connect
   // all eligible Instagram profiles in one authorization flow.
+  let pageFailure: unknown;
   const pages = await graphGetAll<{ id: string; name: string; access_token?: string }>(
     '/me/accounts',
     userToken,
     { fields: 'id,name,access_token', limit: 100 },
     20,
-  );
+  ).catch(error => { pageFailure = error; return []; });
 
   const connectedAccounts: any[] = [];
   let ownershipConflicts = 0;
@@ -301,7 +302,7 @@ export const handleOAuthCallback = async (code: string, userId: string) => {
       userToken,
       { fields: 'id,name', limit: 100 },
       20,
-    );
+    ).catch(() => []); // Granular grants can still identify the selected assets.
 
     const businessIds = new Set(businesses.map((business) => business.id));
     const granularInstagramIds = new Set<string>();
@@ -318,6 +319,11 @@ export const handleOAuthCallback = async (code: string, userId: string) => {
         const targetIds = (scope.target_ids || []).map((targetId: unknown) => String(targetId));
         if (scope.scope === 'business_management') {
           targetIds.forEach((targetId: string) => businessIds.add(targetId));
+        }
+        if (['pages_show_list', 'pages_read_engagement', 'pages_manage_posts'].includes(scope.scope)) {
+          for (const id of targetIds) {
+            if (/^\d+$/.test(id)) businessPages.push({ id });
+          }
         }
         if (['instagram_basic', 'instagram_content_publish'].includes(scope.scope)) {
           targetIds.forEach((targetId: string) => granularInstagramIds.add(targetId));
@@ -426,7 +432,7 @@ export const handleOAuthCallback = async (code: string, userId: string) => {
 
     const existingAccount = await prisma.instagramAccount.findUnique({
       where: { igUserId: igId },
-      select: { userId: true, isActive: true },
+      select: { userId: true, isActive: true, pageId: true },
     });
     if (existingAccount && existingAccount.userId !== userId) {
       // One account owned by another customer must not block the rest of
@@ -440,6 +446,8 @@ export const handleOAuthCallback = async (code: string, userId: string) => {
     // disconnected or left pending. Require an explicit in-app choice for those
     // existing inactive rows; new profiles and active connections stay seamless.
     const needsSelection = existingAccount?.isActive === false;
+    // A partial portfolio response must not erase an existing Page or its token.
+    const preservePage = !page && Boolean(existingAccount?.pageId);
     const account = await prisma.instagramAccount.upsert({
       where: { igUserId: igId },
       update: {
@@ -450,9 +458,9 @@ export const handleOAuthCallback = async (code: string, userId: string) => {
         igFollowersCount: profileData.followers_count,
         igFollowsCount: profileData.follows_count,
         igMediaCount: profileData.media_count,
-        pageId: page?.id || '',
-        pageName: page?.name || null,
-        pageAccessToken: encryptedToken,
+        pageId: preservePage ? undefined : page?.id || '',
+        pageName: preservePage ? undefined : page?.name || null,
+        pageAccessToken: preservePage ? undefined : encryptedToken,
         isActive: !needsSelection,
         selectionPending: needsSelection,
         userId,
@@ -479,7 +487,8 @@ export const handleOAuthCallback = async (code: string, userId: string) => {
 
   const pagesById = new Map<string, { id: string; name?: string; access_token?: string }>();
   for (const page of [...pages, ...businessPages]) {
-    if (!pagesById.has(page.id)) pagesById.set(page.id, page);
+    const previous = pagesById.get(page.id);
+    if (!previous || (!previous.access_token && page.access_token)) pagesById.set(page.id, page);
   }
 
   for (const discoveredPage of pagesById.values()) {
@@ -501,15 +510,16 @@ export const handleOAuthCallback = async (code: string, userId: string) => {
     // Get linked Instagram Business Account
     const igData = await graphGet(`/${page.id}`, pageToken, {
       fields: 'instagram_business_account',
-    });
+    }).catch(error => { pageFailure = error; return null; });
 
-    if (igData.instagram_business_account) {
+    if (igData?.instagram_business_account) {
       const igId = igData.instagram_business_account.id;
       
       // Get IG account details
       const profileData = await graphGet(`/${igId}`, pageToken, {
         fields: 'username,name,profile_picture_url,biography,followers_count,follows_count,media_count',
-      });
+      }).catch(error => { pageFailure = error; return null; });
+      if (!profileData?.username) continue;
 
       await saveInstagramAccount(igId, profileData, page, pageToken);
     }
@@ -537,6 +547,7 @@ export const handleOAuthCallback = async (code: string, userId: string) => {
     // Distinguish an ownership conflict from a missing professional profile.
     throw new Error('META_ACCOUNT_WORKSPACE_CONFLICT');
   }
+  if (!connectedAccounts.length && pageFailure) throw pageFailure;
   return connectedAccounts;
 };
 

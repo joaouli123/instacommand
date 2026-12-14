@@ -635,7 +635,9 @@ router.delete('/:id', async (req: any, res, next) => {
       ? await prisma.scheduledPost.findMany({ where: { mediaUrls: { hasSome: candidateUrls } }, select: { mediaUrls: true } })
       : [];
     const usedNames = new Set(stillUsed.flatMap((other) => other.mediaUrls.map((url) => path.basename(url.split(/[?#]/)[0]))));
-    await Promise.all(uploadedFiles.filter((filePath) => !usedNames.has(path.basename(filePath))).map(async (filePath) => {
+    const unusedFiles = uploadedFiles.filter(file => !usedNames.has(path.basename(file)));
+    await Promise.all(unusedFiles.flatMap(file => /\.(png|webp)$/i.test(file)
+      ? [file, file + '.feed.jpg', file + '.story.jpg'] : [file]).map(async (filePath) => {
       try { await fs.promises.unlink(filePath); } catch (error: any) {
         if (error?.code !== 'ENOENT') console.error(`Could not remove uploaded file ${filePath}:`, error);
       }

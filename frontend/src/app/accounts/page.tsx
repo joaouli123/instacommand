@@ -64,20 +64,19 @@ export default function AccountsPage() {
     // Open synchronously from the click handler so browser popup blockers do
     // not reject the authorization tab after the API request completes.
     const authWindow = window.open("about:blank", "_blank")
-    if (!authWindow) {
-      toast.error(t("Permita pop-ups para conectar a conta sem sair desta página."))
-      return
+    if (authWindow) {
+      authWindow.opener = null
+      authWindow.document.title = t("Conectar conta")
+      authWindow.document.body.textContent = t("Abrindo a autorização segura…")
     }
-    authWindow.opener = null
-    authWindow.document.title = t("Conectar conta")
-    authWindow.document.body.textContent = t("Abrindo a autorização segura…")
 
     try {
       const result = await fetchApi(path) as { url?: string }
       if (!result.url) throw new Error(t("A Meta não disponibilizou o endereço de autorização"))
-      authWindow.location.replace(withAuthLocale(result.url))
+      if (!authWindow || authWindow.closed) window.location.assign(withAuthLocale(result.url))
+      else authWindow.location.replace(withAuthLocale(result.url))
     } catch (error) {
-      authWindow.close()
+      authWindow?.close()
       toast.error(error instanceof Error ? error.message : t("Não foi possível iniciar a conexão"))
     }
   }
@@ -150,6 +149,7 @@ export default function AccountsPage() {
       const tiktokConnected = params.get("tiktok_connected")
       const oauthSession = params.get("oauth_session")
       if (oauthSession) {
+        window.history.replaceState({}, "", "/accounts")
         try {
           await fetchApi("/auth/oauth-session", {
             method: "POST",
@@ -159,11 +159,10 @@ export default function AccountsPage() {
           // The provider callback has already persisted any authorized assets.
           // A stale one-time handoff must not discard the current session or
           // prevent us from refreshing the account list in this tab.
-          toast.error(tr("A conexão voltou, mas a sessão temporária expirou. Atualizando suas contas…"))
+          await refreshAccounts()
+          toast.error(tr("Não foi possível confirmar a conexão. Confira a lista atualizada antes de tentar novamente."))
+          return { handedOff: false }
         }
-        params.delete("oauth_session")
-        const nextQuery = params.toString()
-        window.history.replaceState({}, "", `/accounts${nextQuery ? `?${nextQuery}` : ""}`)
       }
 
       if (connected === "1") toast.success(tr("Conta conectada. Importando publicações e métricas…"))

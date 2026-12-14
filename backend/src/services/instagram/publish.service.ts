@@ -12,6 +12,7 @@ import { assertPostReady } from '../post-readiness';
 import { normalizeMediaUrl } from '../../utils/public-media';
 import { InstagramAdvancedSettings, validateInstagramAdvancedSettings } from './advanced-settings';
 import { mediaPreviewUrl } from '../../utils/meta-media';
+import { instagramImage } from './image-delivery';
 import { graphUsagePercent, isTransientGraphError, jitter } from '../../utils/graph-health';
 import { LATE_PUBLISH_WINDOW_MS, MISSED_SCHEDULE_MESSAGE } from '../../utils/publish-timing';
 
@@ -48,6 +49,9 @@ export const createMediaContainer = async (
   advanced: { isAiGenerated?: boolean; audioId?: string | null; audioVolume?: number | null; videoVolume?: number | null; settings?: InstagramAdvancedSettings | null } = {},
 ) => {
   let params: any = { caption };
+  const prepared: string[] = [];
+  for (const url of mediaUrls) prepared.push(await instagramImage(url, mediaType === 'STORY'));
+  mediaUrls = prepared;
   if (advanced.isAiGenerated) params.is_ai_generated = true;
   const settings = advanced.settings;
   const collaborators = settings?.collaborators?.length ? settings.collaborators : undefined;

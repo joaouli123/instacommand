@@ -99,7 +99,7 @@ export const postTools = [
     name: 'create_post',
     title: 'Criar publicação',
     category: 'posts',
-    description: 'Cria uma publicação para Instagram, Facebook, Threads, X e/ou YouTube. Por padrão salva como DRAFT (rascunho, nada é publicado). Com status SCHEDULED agenda para scheduledFor (exige permissão publish e confirmação do usuário). Para imagem gerada no ambiente do Claude use create_media_upload_link; URLs públicas podem ir direto em mediaUrls. Veja get_publishing_guide para formatos e limites.',
+    description: 'Cria uma publicação para Instagram, Facebook, Threads, X e/ou YouTube. Por padrão salva como DRAFT (rascunho, nada é publicado). Com status SCHEDULED agenda para scheduledFor (exige permissão publish e confirmação do usuário). Para imagens geradas use upload_media_base64 com os bytes ou create_media_upload_link com curl; URLs públicas podem ir direto em mediaUrls. Veja get_publishing_guide para formatos e limites.',
     scopes: ['write'],
     scopesFor: (args) => (args.status === 'SCHEDULED' ? ['publish'] : ['write']),
     annotations: WRITE,

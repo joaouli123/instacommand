@@ -23,7 +23,7 @@ export const mediaTools = [
     name: 'create_media_upload_link',
     title: 'Link para o usuário enviar imagens',
     category: 'media',
-    description: 'USE SEMPRE que o usuário anexar/colar imagens ou vídeos no chat: o Claude NÃO consegue repassar anexos do chat ao UX Code Social, e NUNCA deve substituir por imagens antigas. Esta ferramenta cria um link (30 min). Mostre o uploadUrl ao usuário pedindo que abra, envie os arquivos na ordem do post e responda "enviei"; depois chame get_uploaded_media com o mesmo uploadUrl e use SOMENTE aquelas URLs em mediaUrls. Em ambiente com shell (sandbox com internet), também dá para enviar com o comando curl devolvido.',
+    description: 'Cria um link temporário para upload por curl ou navegador. Se o arquivo já está disponível no ambiente, envie diretamente pelo curl retornado ou por upload_media_base64. Só peça envio manual quando não tiver acesso ao arquivo. Consulte get_uploaded_media para obter as URLs em ordem.',
     scopes: ['write'],
     annotations: WRITE,
     inputSchema: {},
