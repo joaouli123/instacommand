@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 // Exercise the compiled callback without network, real credentials or database writes.
 const originalFetch = global.fetch;
 const originalInfo = console.info;
-let pages, owners, writes, graphError, portfolio;
+let pages, owners, writes, graphError, portfolio, sharedPortfolio, businessPages;
 const replaceModule = (name, exports) => {
   require.cache[require.resolve(name)] = { exports };
 };
@@ -26,13 +26,17 @@ replaceModule('@prisma/client', { PrismaClient: class {
 } });
 replaceModule('../dist/utils/instagram-api', {
   graphGetAll: async (path) => path === '/me/accounts' ? pages
-    : path === '/me/businesses' ? (portfolio.length ? [{ id: 'business1' }] : [])
-      : path === '/business1/owned_instagram_accounts' ? portfolio : [],
+    : path === '/me/businesses' ? [{ id: 'business1' }]
+      : path === '/business1/owned_instagram_accounts' ? portfolio
+        : path === '/business1/instagram_accounts' ? sharedPortfolio
+          : ['/business1/owned_pages', '/business1/client_pages'].includes(path) ? businessPages : [],
   graphGet: async (path) => {
     if (graphError) throw graphError;
     if (path === '/debug_token') return { data: { granular_scopes: [] } };
     const page = pages.find(p => `/${p.id}` === path);
     if (page) return page.ig ? { instagram_business_account: { id: page.ig } } : {};
+    if (path === '/page-crm') return { id: 'page-crm', name: 'UX code CRM', instagram_business_account: { id: 'ig-crm' } };
+    if (path === '/ig-crm') return { id: 'ig-crm', username: 'uxcode_crm', name: 'UX Code CRM' };
     return { id: path.slice(1), username: `profile_${path.slice(1)}` };
   },
 });
@@ -40,7 +44,7 @@ const { handleOAuthCallback } = require('../dist/services/instagram/auth.service
 
 beforeEach(() => {
   pages = [{ id: 'page1', name: 'Page One', ig: 'ig1', access_token: 'test-page-token' }];
-  owners = {}; writes = []; graphError = null; portfolio = [];
+  owners = {}; writes = []; graphError = null; portfolio = []; sharedPortfolio = []; businessPages = [];
   global.fetch = async () => ({ ok: true, json: async () => ({ access_token: 'test-user-token' }) });
   console.info = () => {};
 });
@@ -123,6 +127,29 @@ test('portfolio-only Instagram is discoverable without an invented Facebook Page
   assert.equal(accounts[0].igUserId, 'ig2');
   assert.equal(accounts[0].pageId, '');
   assert.equal(accounts[0].selectionPending, false);
+});
+
+test('Instagram assets shared with a Business Portfolio are discovered even when not owned by it', async () => {
+  pages = [];
+  sharedPortfolio = [{ id: 'ig-crm', username: 'uxcode_crm', name: 'UX Code CRM' }];
+  const accounts = await handleOAuthCallback('test-code', 'current');
+  assert.equal(accounts.length, 1);
+  assert.equal(accounts[0].igUserId, 'ig-crm');
+  assert.equal(accounts[0].igUsername, 'uxcode_crm');
+  assert.equal(accounts[0].igName, 'UX Code CRM');
+  assert.equal(accounts[0].pageId, '');
+  assert.equal(accounts[0].isActive, true);
+});
+
+test('a Page shared with a Business Portfolio is discovered and linked to its Instagram profile', async () => {
+  pages = [];
+  businessPages = [{ id: 'page-crm', name: 'UX code CRM' }];
+  sharedPortfolio = [{ id: 'ig-crm', username: 'uxcode_crm', name: 'UX Code CRM' }];
+  const accounts = await handleOAuthCallback('test-code', 'current');
+  assert.equal(accounts.length, 1);
+  assert.equal(accounts[0].igUsername, 'uxcode_crm');
+  assert.equal(accounts[0].pageId, 'page-crm');
+  assert.equal(accounts[0].pageName, 'UX code CRM');
 });
 
 test('matching Page names never establish a portfolio account relationship', async () => {

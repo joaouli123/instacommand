@@ -293,6 +293,7 @@ export const handleOAuthCallback = async (code: string, userId: string) => {
     follows_count?: number;
     media_count?: number;
   }> = [];
+  const businessPages: Array<{ id: string; name?: string; access_token?: string }> = [];
 
   try {
     const businesses = await graphGetAll<{ id: string; name?: string }>(
@@ -346,26 +347,66 @@ export const handleOAuthCallback = async (code: string, userId: string) => {
     }
 
     for (const businessId of businessIds) {
-      try {
-        const ownedInstagramAccounts = await graphGetAll<typeof businessInstagramAccounts[number]>(
-          `/${businessId}/owned_instagram_accounts`,
-          userToken,
-          {
-            fields: 'id,username,name,profile_picture_url,biography,followers_count,follows_count,media_count',
-            limit: 100,
-          },
-          20,
-        );
-        businessInstagramAccounts.push(...ownedInstagramAccounts);
-      } catch (error) {
-        // Some portfolios do not grant this edge. The Page-based discovery
-        // above remains valid and should continue for the other portfolios.
-        console.warn('Meta portfolio Instagram discovery skipped:', {
-          businessId,
-          message: error instanceof Error ? error.message : 'unknown error',
-        });
+      // Login for Business can share an Instagram asset with the app without
+      // making that asset owned by the selected portfolio. Query both the
+      // business-owned edge and the broader business-access edge; otherwise
+      // Meta can show a successful asset-sharing screen while the callback
+      // only discovers unrelated Pages returned by /me/accounts.
+      for (const edge of ['owned_instagram_accounts', 'instagram_accounts']) {
+        try {
+          const accessibleInstagramAccounts = await graphGetAll<typeof businessInstagramAccounts[number]>(
+            `/${businessId}/${edge}`,
+            userToken,
+            {
+              fields: 'id,username,name,profile_picture_url,biography,followers_count,follows_count,media_count',
+              limit: 100,
+            },
+            20,
+          );
+          businessInstagramAccounts.push(...accessibleInstagramAccounts);
+        } catch (error) {
+          // A portfolio may only grant one of these edges. Keep discovering
+          // its other shared assets and the Page-based relationship.
+          console.warn('Meta portfolio Instagram discovery skipped:', {
+            businessId,
+            edge,
+            message: error instanceof Error ? error.message : 'unknown error',
+          });
+        }
+      }
+
+      // A Page shared with the selected portfolio may not be returned by
+      // /me/accounts. Discover portfolio-owned and client Pages as well so we
+      // can restore the verified Page -> Instagram relationship and its Page
+      // token when Meta exposes those assets through Business Login.
+      for (const edge of ['owned_pages', 'client_pages']) {
+        try {
+          const accessiblePages = await graphGetAll<typeof businessPages[number]>(
+            `/${businessId}/${edge}`,
+            userToken,
+            { fields: 'id,name', limit: 100 },
+            20,
+          );
+          businessPages.push(...accessiblePages);
+        } catch (error) {
+          console.warn('Meta portfolio Page discovery skipped:', {
+            businessId,
+            edge,
+            message: error instanceof Error ? error.message : 'unknown error',
+          });
+        }
       }
     }
+
+    // The same profile can be returned by granular scopes and one or both
+    // business edges. Deduplicate before persistence so one authorization
+    // cannot overwrite a verified Page relationship with an unlinked copy.
+    const uniqueInstagramAccounts = new Map<string, typeof businessInstagramAccounts[number]>();
+    for (const account of businessInstagramAccounts) {
+      const previous = uniqueInstagramAccounts.get(account.id);
+      if (!previous || (!previous.username && account.username)) uniqueInstagramAccounts.set(account.id, account);
+    }
+    businessInstagramAccounts.splice(0, businessInstagramAccounts.length, ...uniqueInstagramAccounts.values());
   } catch (error) {
     console.warn('Meta portfolio discovery skipped:', error instanceof Error ? error.message : 'unknown error');
   }
@@ -436,8 +477,26 @@ export const handleOAuthCallback = async (code: string, userId: string) => {
     connectedAccounts.push(account);
   };
 
-  for (const page of pages) {
-    const pageToken = page.access_token || userToken;
+  const pagesById = new Map<string, { id: string; name?: string; access_token?: string }>();
+  for (const page of [...pages, ...businessPages]) {
+    if (!pagesById.has(page.id)) pagesById.set(page.id, page);
+  }
+
+  for (const discoveredPage of pagesById.values()) {
+    let page = discoveredPage;
+    let pageToken = page.access_token || userToken;
+    if (!page.access_token) {
+      try {
+        const hydratedPage = await graphGet(`/${page.id}`, userToken, {
+          fields: 'id,name,access_token',
+        });
+        page = { ...page, ...hydratedPage };
+        pageToken = page.access_token || userToken;
+      } catch {
+        // The user token may still read the linked Instagram edge even when
+        // Meta does not return a Page token for this shared Page.
+      }
+    }
     
     // Get linked Instagram Business Account
     const igData = await graphGet(`/${page.id}`, pageToken, {
