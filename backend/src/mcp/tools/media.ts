@@ -23,7 +23,7 @@ export const mediaTools = [
     name: 'create_media_upload_link',
     title: 'Link para o usuário enviar imagens',
     category: 'media',
-    description: 'Cria um link temporário para upload por curl ou navegador. Se o arquivo já está disponível no ambiente, envie diretamente pelo curl retornado ou por upload_media_base64. Só peça envio manual quando não tiver acesso ao arquivo. Consulte get_uploaded_media para obter as URLs em ordem.',
+    description: 'Cria um link temporário para upload por curl ou navegador. Se o arquivo está no seu ambiente (ex.: imagem gerada pelo Codex ou salva em disco), envie direto pelo curl retornado (um -F "files=@arquivo" por imagem, na ordem); se o sandbox bloquear a rede, peça permissão de rede/execução fora do sandbox para esse curl. Imagens geradas ou anexadas no chat do ChatGPT: use import_chat_files. Só peça envio manual quando não tiver acesso ao arquivo. Consulte get_uploaded_media para obter as URLs em ordem.',
     scopes: ['write'],
     annotations: WRITE,
     inputSchema: {},
@@ -77,10 +77,36 @@ export const mediaTools = [
   }),
 
   defineTool({
+    name: 'import_chat_files',
+    title: 'Enviar imagens da conversa',
+    category: 'media',
+    description: `Envia para o UX Code Social as imagens ou vídeos que estão NESTA conversa: imagens geradas por você (ChatGPT/DALL·E/gpt-image) ou anexadas pelo usuário. Use esta ferramenta sempre que a mídia veio da conversa; nunca tente converter a imagem para base64. Passe os arquivos na ordem do post e use as URLs devolvidas em mediaUrls de create_post. Formatos: ${SUPPORTED_MEDIA_DESCRIPTION}.`,
+    scopes: ['write'],
+    annotations: { ...WRITE, openWorldHint: true },
+    // ChatGPT Apps SDK: fields listed here receive { download_url, file_id } for files in the conversation.
+    meta: { 'openai/fileParams': ['files'] },
+    inputSchema: {
+      files: z.array(z.object({
+        download_url: z.string().url().describe('URL temporária de download do arquivo da conversa.'),
+        file_id: z.string().describe('ID do arquivo na conversa.'),
+      })).min(1).max(10).describe('Imagens/vídeos da conversa, na ordem desejada no post.'),
+    },
+    handler: async ({ files }, { api }) => {
+      const result = await api.post('/posts/import-url', { urls: files.map((file) => file.download_url) }, { timeoutMs: 15 * 60_000 });
+      return {
+        urls: result.urls,
+        items: (result.items || []).map((item: any) => ({ url: item.url, kind: item.kind, mimeType: item.mimeType, bytes: item.bytes, fileId: files.find((file) => file.download_url === item.sourceUrl)?.file_id ?? null })),
+        errors: (result.errors || []).map((error: any) => ({ fileId: files.find((file) => file.download_url === error.sourceUrl)?.file_id ?? null, message: error.message })),
+        next: 'Use exatamente estas URLs em mediaUrls, na mesma ordem.',
+      };
+    },
+  }),
+
+  defineTool({
     name: 'upload_media_base64',
     title: 'Enviar mídia em base64',
     category: 'media',
-    description: `Envia arquivos pequenos codificados em base64 (até 15 MB cada, 18 MB no total) e devolve as URLs públicas para mediaUrls. Use só para arquivos pequenos quando não houver como rodar curl; se o arquivo está num ambiente com shell, prefira create_media_upload_link. Se já está na web, passe a URL direto em mediaUrls de create_post (é importada automaticamente). Formatos: ${SUPPORTED_MEDIA_DESCRIPTION}.`,
+    description: `Envia arquivos pequenos codificados em base64 (até 15 MB cada, 18 MB no total) e devolve as URLs públicas para mediaUrls. Último recurso: imagens do chat do ChatGPT vão por import_chat_files, e arquivos em disco pelo curl de create_media_upload_link. Use só para arquivos pequenos quando não houver como rodar curl; se o arquivo está num ambiente com shell, prefira create_media_upload_link. Se já está na web, passe a URL direto em mediaUrls de create_post (é importada automaticamente). Formatos: ${SUPPORTED_MEDIA_DESCRIPTION}.`,
     scopes: ['write'],
     annotations: WRITE,
     inputSchema: {

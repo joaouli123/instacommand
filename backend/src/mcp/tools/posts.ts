@@ -12,7 +12,7 @@ const EDITABLE = new Set(['DRAFT', 'SCHEDULED', 'FAILED']);
 const QUEUE_DELAY_MS = 30_000;
 
 const mediaUrlsSchema = z.array(z.string().url().max(2048)).max(10)
-  .describe('URLs das mídias na ordem do post: as devolvidas por create_media_upload_link/upload_media_base64 ou qualquer URL pública direta de imagem/vídeo (é baixada e hospedada automaticamente). TEXT não usa mídia.');
+  .describe('URLs das mídias na ordem do post: as devolvidas por import_chat_files/create_media_upload_link/upload_media_base64 ou qualquer URL pública direta de imagem/vídeo (é baixada e hospedada automaticamente). TEXT não usa mídia.');
 const captionSchema = z.string().max(2200).describe('Legenda/texto do post. No Threads, o texto final (com hashtags) precisa ter até 500 caracteres; no X, até 280.');
 const hashtagsSchema = z.array(z.string().min(1).max(100)).max(30)
   .describe('Hashtags sem "#". São acrescentadas ao fim da legenda ao agendar/publicar (sem duplicar as que já estão no texto).');
@@ -99,7 +99,7 @@ export const postTools = [
     name: 'create_post',
     title: 'Criar publicação',
     category: 'posts',
-    description: 'Cria uma publicação para Instagram, Facebook, Threads, X e/ou YouTube. Por padrão salva como DRAFT (rascunho, nada é publicado). Com status SCHEDULED agenda para scheduledFor (exige permissão publish e confirmação do usuário). Para imagens geradas use upload_media_base64 com os bytes ou create_media_upload_link com curl; URLs públicas podem ir direto em mediaUrls. Veja get_publishing_guide para formatos e limites.',
+    description: 'Cria uma publicação para Instagram, Facebook, Threads, X e/ou YouTube. Por padrão salva como DRAFT (rascunho, nada é publicado). Com status SCHEDULED agenda para scheduledFor (exige permissão publish e confirmação do usuário). Para imagens geradas ou anexadas no chat do ChatGPT use import_chat_files; arquivos locais (Codex) vão por create_media_upload_link com curl; URLs públicas podem ir direto em mediaUrls. Veja get_publishing_guide para formatos e limites.',
     scopes: ['write'],
     scopesFor: (args) => (args.status === 'SCHEDULED' ? ['publish'] : ['write']),
     annotations: WRITE,

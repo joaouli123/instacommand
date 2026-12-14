@@ -180,7 +180,8 @@ test('MCP endpoint challenges unauthenticated clients per RFC 9728', async () =>
 test('MCP full publishing workflow with a personal token', async () => {
   const client = await mcpClient(fullToken);
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 60);
+  assert.equal(tools.length, 72);
+  assert.deepEqual(tools.find((t) => t.name === 'import_chat_files')._meta, { 'openai/fileParams': ['files'] });
   assert.ok(client.getInstructions().includes('get_workspace_overview'));
   assert.equal(tools.find((t) => t.name === 'get_post').annotations.readOnlyHint, true);
   assert.ok(tools.find((t) => t.name === 'publish_post_now').inputSchema.required.includes('confirm'));
@@ -204,6 +205,9 @@ test('MCP full publishing workflow with a personal token', async () => {
   const base64 = ok(await tool(client, 'upload_media_base64', { files: [{ data: `data:image/png;base64,${PNG.toString('base64')}` }] }));
   assert.match(base64.urls[0], /\.png$/);
   assert.equal((await tool(client, 'upload_media_base64', { files: [{ data: Buffer.from('#!/bin/sh').toString('base64') }] })).isError, true);
+  const chatFiles = ok(await tool(client, 'import_chat_files', { files: [{ download_url: imported.urls[0], file_id: 'file_abc' }] }));
+  assert.equal(chatFiles.urls[0], imported.urls[0]);
+  assert.equal(chatFiles.items[0].fileId, 'file_abc');
 
   const link = ok(await tool(client, 'create_media_upload_link', {}));
   const form = new FormData();
@@ -469,7 +473,7 @@ test('CLI: status, local upload + create, generic call and the stdio MCP bridge'
   assert.equal(replies[1].result.protocolVersion, '2025-06-18');
   assert.equal(replies[1].result.serverInfo.name, 'instacommand');
   assert.ok(replies[2].result.tools.some((t) => t.name === 'upload_local_media'));
-  assert.equal(replies[2].result.tools.length, 61);
+  assert.equal(replies[2].result.tools.length, 73);
   assert.match(replies[3].result.structuredContent.urls[0], /\/uploads\/.+\.jpg$/);
   assert.equal(replies[4].result.structuredContent.id, ids.owner);
 });
@@ -483,6 +487,6 @@ test('the downloadable CLI embeds this server URL', async () => {
   assert.equal(body.includes('__INSTACOMMAND_DEFAULT_API_URL__'), false);
   const catalog = await (await call('GET', '/api/integrations/catalog', { token: sessionJwt })).json();
   assert.equal(catalog.urls.mcp, `${BASE}/mcp`);
-  assert.equal(catalog.tools.length, 61);
+  assert.equal(catalog.tools.length, 73);
   assert.equal(catalog.tools.find((t) => t.name === 'delete_post').requiresConfirmation, true);
 });

@@ -36,7 +36,7 @@ function alreadyHostedMedia(sourceUrl: string): ImportedMedia | null {
 }
 
 export async function importMediaFromUrl(sourceUrl: string): Promise<ImportedMedia> {
-  if (typeof sourceUrl !== 'string' || !sourceUrl.trim() || sourceUrl.length > 2048) throw new ValidationError('Informe uma URL de mídia válida.');
+  if (typeof sourceUrl !== 'string' || !sourceUrl.trim() || sourceUrl.length > 4096) throw new ValidationError('Informe uma URL de mídia válida.');
   const trimmed = sourceUrl.trim();
   const hosted = alreadyHostedMedia(trimmed);
   if (hosted) return hosted;

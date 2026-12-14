@@ -5,7 +5,7 @@ import { DEFAULT_TIMEZONE } from './tool-kit';
 export const PUBLISHING_GUIDE = {
   workflow: [
     '1. get_workspace_overview para obter accountId (Instagram), threadsAccountId e permissões.',
-    '2. Mídias geradas ou anexadas no ChatGPT/Codex: com acesso aos bytes, envie diretamente por upload_media_base64 (até 15 MB por arquivo, 18 MB por lote), sem imprimir base64. Com arquivo local e shell, use create_media_upload_link e o curl retornado, depois get_uploaded_media. Para URL pública direta use mediaUrls. Só peça envio manual pelo link se não tiver acesso ao arquivo. Preserve a ordem e nunca invente URLs ou substitua por outras imagens.',
+    '2. Mídias geradas ou anexadas no chat do ChatGPT: envie com import_chat_files (nunca converta imagem para base64). Arquivo local (Codex, terminal): create_media_upload_link e o curl retornado (se o sandbox bloquear a rede, peça permissão para esse curl), depois get_uploaded_media. upload_media_base64 só para arquivos minúsculos quando nada mais funcionar. Para URL pública direta use mediaUrls. Só peça envio manual pelo link se não tiver acesso ao arquivo. Preserve a ordem e nunca invente URLs ou substitua por outras imagens.',
     '3. create_post com status DRAFT. Mostre ao usuário: redes, formato, legenda final (captionAsPublished), mídias e data/hora.',
     '4. Após confirmação: schedule_post (agendar) ou publish_post_now (publicar agora, confirm=true).',
     '5. Confira o resultado com get_post. Nunca repita uma publicação de resultado incerto sem checar o status.',
@@ -28,7 +28,7 @@ export const PUBLISHING_GUIDE = {
     caption: 'Até 2.200 caracteres (Instagram). No Threads, texto final de até 500 caracteres; no X, até 280.',
     hashtags: 'Até 30 no campo hashtags (recomendado 3 a 8), sem o símbolo #.',
     media: 'Até 10 mídias por post, 300 MB por arquivo (Stories: até 100 MB, limite da Meta). O UX Code Social não recomprime nada: o arquivo vai original para a Meta, que recomprime todo vídeo ao publicar (Reels até 25 Mbps). Para máxima qualidade, envie o master em MP4 H.264 1080x1920 30 fps sem reduzir bitrate. Formatos: JPG, PNG, WebP, GIF, MP4, MOV. Para Instagram, prefira JPG e vídeo MP4 (H.264/AAC); Reels e Stories em 9:16.',
-    mediaUrls: 'Use as URLs de create_media_upload_link/upload_media_base64 ou qualquer URL pública direta (create_post/update_post importam e conferem cada arquivo antes de salvar): as redes baixam o arquivo de uma URL pública e o UX Code Social reconhece vídeos pela extensão .mp4/.mov que essas ferramentas garantem.',
+    mediaUrls: 'Use as URLs de import_chat_files/create_media_upload_link/upload_media_base64 ou qualquer URL pública direta (create_post/update_post importam e conferem cada arquivo antes de salvar): as redes baixam o arquivo de uma URL pública e o UX Code Social reconhece vídeos pela extensão .mp4/.mov que essas ferramentas garantem.',
   },
   hashtags: 'As hashtags do campo hashtags são acrescentadas ao final da legenda (após uma linha em branco) no momento de agendar ou publicar — o mesmo comportamento do compositor. Hashtags já escritas na legenda não são duplicadas. Rascunhos guardam legenda e hashtags separadas.',
   scheduling: [
