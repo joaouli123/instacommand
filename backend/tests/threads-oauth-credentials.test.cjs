@@ -61,6 +61,7 @@ test('platform Threads credentials are used as a matching pair', async () => {
   assert.notEqual(url.searchParams.get('client_id'), 'facebook-app-id');
   assert.deepEqual(new Set(url.searchParams.get('scope').split(',')), new Set([
     'threads_basic', 'threads_content_publish', 'threads_manage_insights',
+    'threads_manage_replies', 'threads_read_replies',
   ]));
   assert.equal(url.searchParams.get('scope').includes('threads_delete'), false);
 });

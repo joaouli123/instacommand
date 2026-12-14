@@ -41,7 +41,7 @@ test('public product information is bilingual, truthful and has no credential fi
 });
 
 test('anonymous root renders product information, while session hint only selects presentation', async () => {
-  assert.match(read('app/page.tsx'), /await hasBrowserSessionHint\(\) \? <DashboardPage \/> : <ProductOverview \/>/);
+  assert.match(read('app/page.tsx'), /await hasBrowserSessionHint\(\) \? <DashboardPage \/> : <CinematicLanding \/>/);
   assert.match(read('components/layout/AppShell.tsx'), /pathname === "\/" && !hasBrowserSession/);
   assert.match(read('app/layout.tsx'), /hasBrowserSession=\{hasBrowserSession\}/);
   for (const matches of [[], [{value: ''}], [{value:'a'}, {value:'b'}], [{value:'fixture'}]]) {
