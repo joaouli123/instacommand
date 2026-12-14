@@ -46,6 +46,11 @@ test('401 redirects with return path even when storage cannot be cleared', async
   const s = setup([Response.json({}, { status: 401 })], true);
   await assert.rejects(s.fetchApi('/accounts')); assert.equal(s.redirects[0], '/login?next=%2Faccounts%3Ftest%3D1');
 });
+test('expired OAuth handoff does not redirect away from an otherwise valid account session', async () => {
+  const s = setup([Response.json({ error: 'Sessão OAuth expirada ou inválida.' }, { status: 401 })]);
+  await assert.rejects(s.fetchApi('/auth/oauth-session', { method: 'POST', body: '{}' }), /Sessão OAuth expirada/);
+  assert.deepEqual(s.redirects, []);
+});
 test('multipart request preserves automatic boundary and 204 does not parse empty JSON', async () => {
   const s = setup([new Response(null, { status: 204 })]);
   assert.equal(await s.fetchApi('/ai/analyze-images', { method: 'POST', body: new FormData() }), null);

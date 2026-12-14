@@ -150,10 +150,17 @@ export default function AccountsPage() {
       const tiktokConnected = params.get("tiktok_connected")
       const oauthSession = params.get("oauth_session")
       if (oauthSession) {
-        await fetchApi("/auth/oauth-session", {
-          method: "POST",
-          body: JSON.stringify({ token: oauthSession }),
-        }) as { user?: unknown }
+        try {
+          await fetchApi("/auth/oauth-session", {
+            method: "POST",
+            body: JSON.stringify({ token: oauthSession }),
+          }) as { user?: unknown }
+        } catch {
+          // The provider callback has already persisted any authorized assets.
+          // A stale one-time handoff must not discard the current session or
+          // prevent us from refreshing the account list in this tab.
+          toast.error(tr("A conexão voltou, mas a sessão temporária expirou. Atualizando suas contas…"))
+        }
         params.delete("oauth_session")
         const nextQuery = params.toString()
         window.history.replaceState({}, "", `/accounts${nextQuery ? `?${nextQuery}` : ""}`)

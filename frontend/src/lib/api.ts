@@ -36,7 +36,13 @@ export async function fetchApi(path: string, options: RequestInit = {}) {
   }
   if (response.status === 304) throw new Error('O servidor retornou uma resposta de cache inválida. A operação não será repetida automaticamente. Confira o resultado antes de tentar novamente.');
 
-  if (response.status === 401 && typeof window !== 'undefined') {
+  // OAuth returns may include a short-lived session handoff. If that nonce is
+  // stale or bound to a different browser tab, it must not log the user out:
+  // the existing cookie session may still be valid and the connection itself
+  // may already have been saved by the provider callback. The caller handles
+  // this endpoint's 401 and then refreshes the account list normally.
+  const isOAuthSessionHandoff = path.split('?')[0].replace(/\/+$/, '') === '/auth/oauth-session';
+  if (response.status === 401 && typeof window !== 'undefined' && !isOAuthSessionHandoff) {
     try {
       localStorage.removeItem('instacommand_token');
       localStorage.removeItem('token');
