@@ -85,13 +85,19 @@ export const mediaTools = [
     annotations: { ...WRITE, openWorldHint: true },
     // ChatGPT Apps SDK: fields listed here receive { download_url, file_id } for files in the conversation.
     meta: { 'openai/fileParams': ['files'] },
+    // Exact OpenAIFile shape from the Apps SDK reference: download_url and file_id required, mime_type and
+    // file_name declared but optional, no other required field. ChatGPT's tool scan rejects any other shape.
     inputSchema: {
       files: z.array(z.object({
-        download_url: z.string().url().describe('URL temporária de download do arquivo da conversa.'),
+        download_url: z.string().describe('URL temporária de download do arquivo da conversa.'),
         file_id: z.string().describe('ID do arquivo na conversa.'),
+        mime_type: z.string().optional().describe('Tipo do arquivo, quando informado.'),
+        file_name: z.string().optional().describe('Nome do arquivo, quando informado.'),
       })).min(1).max(10).describe('Imagens/vídeos da conversa, na ordem desejada no post.'),
     },
     handler: async ({ files }, { api }) => {
+      const invalid = files.findIndex((file) => !/^https?:\/\//i.test(file.download_url.trim()));
+      if (invalid >= 0) throw new ValidationError(`O arquivo ${invalid + 1} veio sem um download_url válido. Anexe a imagem da conversa de novo e repita import_chat_files.`);
       const result = await api.post('/posts/import-url', { urls: files.map((file) => file.download_url) }, { timeoutMs: 15 * 60_000 });
       return {
         urls: result.urls,

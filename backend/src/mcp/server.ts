@@ -53,11 +53,20 @@ const successResult = (value: unknown) => {
 export async function runTool(tool: ToolDefinition, args: any, context: ToolContext) {
   const required = tool.scopesFor ? tool.scopesFor(args) : tool.scopes;
   const missing = required.filter((scope) => !context.auth.scopes.includes(scope));
-  if (missing.length) return insufficientScopeResult(missing);
+  // Tool name, client and outcome only: arguments can carry captions, URLs and personal data.
+  const logCall = (outcome: string) => console.log(`MCP tool ${tool.name} ${outcome}`, { client: context.auth.clientName || context.auth.tokenKind });
+  if (missing.length) {
+    logCall(`denied: missing scope ${missing.join(',')}`);
+    return insufficientScopeResult(missing);
+  }
   try {
-    return successResult(await tool.handler(args, context));
+    const result = successResult(await tool.handler(args, context));
+    logCall('ok');
+    return result;
   } catch (error) {
-    return errorResult(error);
+    const result = errorResult(error);
+    logCall(`error: ${result.content[0].text.slice(0, 200)}`);
+    return result;
   }
 }
 

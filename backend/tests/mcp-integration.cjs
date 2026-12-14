@@ -181,7 +181,13 @@ test('MCP full publishing workflow with a personal token', async () => {
   const client = await mcpClient(fullToken);
   const { tools } = await client.listTools();
   assert.equal(tools.length, 72);
-  assert.deepEqual(tools.find((t) => t.name === 'import_chat_files')._meta, { 'openai/fileParams': ['files'] });
+  const chatFilesTool = tools.find((t) => t.name === 'import_chat_files');
+  assert.deepEqual(chatFilesTool._meta, { 'openai/fileParams': ['files'] });
+  // OpenAIFile shape required by ChatGPT's tool scan.
+  const fileItem = chatFilesTool.inputSchema.properties.files.items;
+  assert.deepEqual(Object.keys(fileItem.properties).sort(), ['download_url', 'file_id', 'file_name', 'mime_type']);
+  assert.deepEqual([...fileItem.required].sort(), ['download_url', 'file_id']);
+  assert.ok(Object.values(fileItem.properties).every((p) => p.type === 'string' && !p.format));
   assert.ok(client.getInstructions().includes('get_workspace_overview'));
   assert.equal(tools.find((t) => t.name === 'get_post').annotations.readOnlyHint, true);
   assert.ok(tools.find((t) => t.name === 'publish_post_now').inputSchema.required.includes('confirm'));
