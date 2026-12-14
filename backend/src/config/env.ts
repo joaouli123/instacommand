@@ -18,6 +18,12 @@ const envSchema = z.object({
   THREADS_APP_ID: z.string().optional(),
   THREADS_APP_SECRET: z.string().optional(),
   THREADS_REDIRECT_URI: z.string().optional(),
+  // Business Login for Instagram (Instagram API with Instagram Login). Uses the
+  // Instagram app ID/secret shown under the app's Instagram product, not the Facebook app's.
+  INSTAGRAM_APP_ID: z.string().optional(),
+  INSTAGRAM_APP_SECRET: z.string().optional(),
+  INSTAGRAM_REDIRECT_URI: z.string().optional(),
+  INSTAGRAM_OAUTH_SCOPES: z.string().optional(),
   X_CLIENT_ID: z.string().optional(),
   X_CLIENT_SECRET: z.string().optional(),
   X_REDIRECT_URI: z.string().optional(),
@@ -91,6 +97,10 @@ export const env = {
     // FB_LOGIN_CONFIG_ID is set, permissions come from that Meta configuration.
     'business_management,instagram_basic,instagram_content_publish,pages_show_list,pages_read_engagement',
   THREADS_REDIRECT_URI: parsed.THREADS_REDIRECT_URI || `${parsed.BACKEND_URL.replace(/\/$/, '')}/api/auth/threads/callback`,
+  INSTAGRAM_REDIRECT_URI: parsed.INSTAGRAM_REDIRECT_URI || `${parsed.BACKEND_URL.replace(/\/$/, '')}/api/auth/instagram/callback`,
+  INSTAGRAM_OAUTH_SCOPES:
+    parsed.INSTAGRAM_OAUTH_SCOPES ||
+    'instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments,instagram_business_manage_messages,instagram_business_manage_insights',
   X_REDIRECT_URI: parsed.X_REDIRECT_URI || `${parsed.BACKEND_URL.replace(/\/$/, '')}/api/auth/x/callback`,
   YOUTUBE_REDIRECT_URI: parsed.YOUTUBE_REDIRECT_URI || `${parsed.BACKEND_URL.replace(/\/$/, '')}/api/auth/youtube/callback`,
   TIKTOK_REDIRECT_URI: parsed.TIKTOK_REDIRECT_URI || `${parsed.BACKEND_URL.replace(/\/$/, '')}/api/auth/tiktok/callback`,

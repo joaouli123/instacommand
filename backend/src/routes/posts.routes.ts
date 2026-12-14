@@ -30,6 +30,7 @@ import { publicMediaBase, normalizeMediaUrl } from '../utils/public-media';
 import { publicMetaMessage } from '../utils/public-meta-message';
 import { graphGet } from '../utils/instagram-api';
 import { getDecryptedToken } from '../services/instagram/auth.service';
+import { INSTAGRAM_LOGIN_UNSUPPORTED_MESSAGES, isInstagramLoginAccount, isInstagramLoginTokenValue } from '../services/instagram/instagram-login-capabilities';
 import { hasInstagramAdvancedOptions, validateInstagramAdvancedSettings } from '../services/instagram/advanced-settings';
 import { searchInstagramLocations } from '../services/instagram/locations.service';
 import { detectMediaSignature, SUPPORTED_MEDIA_DESCRIPTION } from '../utils/media-signature';
@@ -306,8 +307,11 @@ router.get('/instagram-audio', async (req: any, res, next) => {
 
     const account = await prisma.instagramAccount.findFirst({ where: { id: accountId, userId: req.user.id, isActive: true } });
     if (!account) return res.status(404).json({ error: 'A conta do Instagram selecionada não está ativa.' });
+    // The Audio API exists only with Facebook Login (Instagram Login answers code 514).
+    if (isInstagramLoginAccount(account as any)) return res.status(400).json({ error: INSTAGRAM_LOGIN_UNSUPPORTED_MESSAGES.audio, unavailable: true });
 
     const token = await getDecryptedToken(account.id);
+    if (isInstagramLoginTokenValue(token)) return res.status(400).json({ error: INSTAGRAM_LOGIN_UNSUPPORTED_MESSAGES.audio, unavailable: true });
     const response = await graphGet('/ig_audio', token, {
       ig_user_id: account.igUserId,
       audio_type: audioType,

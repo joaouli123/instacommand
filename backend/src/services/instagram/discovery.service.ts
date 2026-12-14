@@ -4,16 +4,20 @@ import { graphGet } from '../../utils/instagram-api';
 import { getDecryptedToken } from './auth.service';
 import { AppError, ConflictError, InstagramApiError, NotFoundError, ValidationError } from '../../utils/errors';
 import { formatBreakdown, postingFrequency } from './content-ranking';
+import { assertTokenSupports } from './instagram-login-capabilities';
 
 const prisma = getPrisma();
 
 export const getCompetitorProfile = async (igUserId: string, competitorUsername: string, token: string) => {
+  // business_discovery exists only with Facebook Login.
+  assertTokenSupports(token, 'business_discovery');
   const fields = 'business_discovery.username(' + competitorUsername + '){username,website,name,ig_id,id,profile_picture_url,biography,follows_count,followers_count,media_count}';
   const response = await graphGet(`/${igUserId}`, token, { fields });
   return response.business_discovery;
 };
 
 export const getCompetitorRecentPosts = async (igUserId: string, competitorUsername: string, token: string, limit = 25) => {
+  assertTokenSupports(token, 'business_discovery');
   const base = 'id,caption,media_url,permalink,timestamp,media_type,comments_count,like_count';
   const read = async (extra: string) => {
     const fields = `business_discovery.username(${competitorUsername}){media.limit(${limit}){${base}${extra}}}`;

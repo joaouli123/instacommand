@@ -55,18 +55,20 @@ export const accountTools = [
     name: 'start_account_connection',
     title: 'Conectar nova conta',
     category: 'accounts',
-    description: 'Gera o link oficial de autorização para conectar contas. network "meta" conecta Instagram profissional + Página do Facebook (cada conta do Instagram é uma empresa); "threads", "x" e "youtube" conectam o perfil e o vinculam à empresa informada em companyAccountId. Entregue o link ao usuário para abrir no navegador (válido por 10 minutos); depois, chame list_accounts para confirmar.',
+    description: 'Gera o link oficial de autorização para conectar contas. network "meta" conecta o Instagram profissional (cada conta do Instagram é uma empresa): provider "facebook" (padrão) entra pelo Facebook e só traz Instagram ligado a uma Página do Facebook; provider "instagram" entra direto pelo Instagram (Login do Instagram) e serve para perfil profissional sem Página. Se o login pelo Facebook voltar sem conta nova (reason=no_new_instagram), ofereça provider "instagram". "threads", "x" e "youtube" conectam o perfil e o vinculam à empresa informada em companyAccountId. Entregue o link ao usuário para abrir no navegador (válido por 10 minutos); depois, chame list_accounts para confirmar.',
     scopes: ['admin'],
     annotations: READ_LIVE,
     inputSchema: {
       network: z.enum(['meta', 'threads', 'x', 'youtube', 'tiktok']).describe('meta = Instagram + Facebook; threads = Threads; x = X (Twitter); youtube = canal do YouTube; tiktok = perfil do TikTok.'),
       companyAccountId: accountIdSchema.optional().describe('Threads, X e YouTube: empresa (id da conta do Instagram) dona do perfil. Pergunte ao usuário se não estiver claro; sem ela, o perfil precisa ser vinculado depois em Contas.'),
       enableThreadsReplies: z.boolean().default(false).describe('Somente Threads: pede também a permissão de gerenciar respostas, necessária para automações.'),
+      provider: z.enum(['facebook', 'instagram']).optional().describe('Somente meta: "facebook" (padrão) = Instagram ligado a uma Página do Facebook; "instagram" = Login do Instagram, para perfil profissional sem Página.'),
     },
-    handler: async ({ network, companyAccountId, enableThreadsReplies }, { api }) => {
+    handler: async ({ network, companyAccountId, enableThreadsReplies, provider }, { api }) => {
+      const metaProvider = provider === 'instagram' ? 'instagram' : 'facebook';
       const workspace = companyAccountId ? { workspace: companyAccountId } : {};
       const result = network === 'meta'
-        ? await api.get('/auth/facebook/url')
+        ? await api.get(metaProvider === 'instagram' ? '/auth/instagram/url' : '/auth/facebook/url')
         : network === 'threads'
           ? await api.get('/auth/threads/url', { ...workspace, ...(enableThreadsReplies ? { automations: 1 } : {}) })
           : await api.get(`/auth/${network}/url`, workspace);
@@ -74,8 +76,11 @@ export const accountTools = [
       return {
         authorizationUrl: result.url,
         expiresInMinutes: 10,
-        nextSteps: network === 'meta'
-          ? ['Peça ao usuário para abrir o link, entrar na Meta e escolher as Páginas e contas profissionais.', 'Ao terminar, chame list_accounts: as contas autorizadas já aparecem ativas. Publicações e métricas são importadas automaticamente em seguida (alguns segundos a poucos minutos).']
+        ...(network === 'meta' ? { provider: metaProvider } : {}),
+        nextSteps: network === 'meta' && metaProvider === 'instagram'
+          ? ['Peça ao usuário para abrir o link e entrar com o Instagram profissional (não precisa de Página do Facebook).', 'Ao terminar, chame list_accounts: a conta aparece ativa com connectedVia "instagram". Publicações e métricas são importadas automaticamente em seguida.']
+          : network === 'meta'
+          ? ['Peça ao usuário para abrir o link, entrar na Meta e escolher as Páginas e contas profissionais.', 'Se nenhuma conta nova aparecer, o Instagram provavelmente não está ligado a uma Página do Facebook: gere outro link com provider "instagram".', 'Ao terminar, chame list_accounts: as contas autorizadas já aparecem ativas. Publicações e métricas são importadas automaticamente em seguida (alguns segundos a poucos minutos).']
           : [`Peça ao usuário para abrir o link e autorizar ${label}.`, 'Ao terminar, chame list_accounts e confira o companyAccountId do perfil conectado.'],
       };
     },

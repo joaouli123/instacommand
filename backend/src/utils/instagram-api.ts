@@ -1,8 +1,21 @@
 import { env } from '../config/env';
 import { InstagramApiError } from './errors';
 import { isTransientGraphError, jitter, recordGraphUsage } from './graph-health';
+import { isInstagramLoginTokenString } from './instagram-login-token';
 
-const graphBaseUrl = () => `https://graph.facebook.com/${env.META_GRAPH_API_VERSION}`;
+/**
+ * Tokens issued by Business Login for Instagram (Instagram API with Instagram
+ * Login) are only accepted by graph.instagram.com. They are recognized by the
+ * account's stored provider (registered in getDecryptedToken) with the "IG"
+ * prefix as a fallback. Page and user tokens from Facebook Login keep using
+ * graph.facebook.com.
+ */
+export const isInstagramLoginToken = (token?: string | null) => isInstagramLoginTokenString(token);
+
+export const graphHostForToken = (token?: string | null) =>
+  isInstagramLoginToken(token) ? 'https://graph.instagram.com' : 'https://graph.facebook.com';
+
+export const graphBaseUrl = (token?: string | null) => `${graphHostForToken(token)}/${env.META_GRAPH_API_VERSION}`;
 
 /**
  * Meta returns absolute pagination URLs that already contain the API version
@@ -13,7 +26,9 @@ const graphBaseUrl = () => `https://graph.facebook.com/${env.META_GRAPH_API_VERS
  */
 export const normalizeGraphPagePath = (next: string): string => {
   const parsed = new URL(next, graphBaseUrl());
-  const versionPrefix = new RegExp(`^/${env.META_GRAPH_API_VERSION}(?=/|$)`);
+  // Either host can return cursors with its own version (graph.instagram.com
+  // may answer with a different one), so strip any /vNN.N prefix.
+  const versionPrefix = /^\/v\d+(?:\.\d+)?(?=\/|$)/;
   const pathname = parsed.pathname.replace(versionPrefix, '') || '/';
   parsed.searchParams.delete('access_token');
   const query = parsed.searchParams.toString();
@@ -61,7 +76,7 @@ const requestGraphOnce = async (
   params: Record<string, unknown> = {},
 ) => {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  const url = new URL(`${graphBaseUrl()}${normalizedPath}`);
+  const url = new URL(`${graphBaseUrl(token)}${normalizedPath}`);
   const body = new URLSearchParams();
 
   for (const [key, value] of Object.entries({ ...params, access_token: token })) {

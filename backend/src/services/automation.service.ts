@@ -3,6 +3,7 @@ import { env } from '../config/env';
 import { generateAiContent } from './ai.service';
 import { getAiCredentials, getDecryptedToken } from './instagram/auth.service';
 import { verifyFacebookPageLink } from './instagram/facebook-link.service';
+import { isInstagramLoginTokenValue } from './instagram/instagram-login-capabilities';
 import { graphPost } from '../utils/instagram-api';
 import { ConflictError, NotFoundError, ValidationError } from '../utils/errors';
 import { automationAiFailureReason, buildConversationHistory, conversationIntent, hasKeywordMatch, matchesEvent, validMessageWindow } from './automation-logic';
@@ -41,7 +42,7 @@ export const getAutomationStatus = async (userId: string, accountId: string, ref
       : platform === 'X' ? prisma.xAccount.findUnique({ where: { id: accountId }, select: { automationSyncAt: true, automationSyncError: true } })
       : platform === 'YOUTUBE' ? prisma.youTubeAccount.findUnique({ where: { id: accountId }, select: { automationSyncAt: true, automationSyncError: true } }) : null,
   ]);
-  return { platform, webhookConfigured: isPublicReplyPlatform(platform) || Boolean(env.WEBHOOK_VERIFY_TOKEN && env.FB_APP_SECRET),
+  return { platform, webhookConfigured: isPublicReplyPlatform(platform) || Boolean(env.WEBHOOK_VERIFY_TOKEN && (env.FB_APP_SECRET || env.INSTAGRAM_APP_SECRET)),
     callbackUrl: `${env.BACKEND_URL.replace(/\/$/, '')}/api/webhooks/${platform === 'FACEBOOK' ? 'facebook' : 'instagram'}`,
     grantedPermissions: result.grantedPermissions, permissionCheckError: result.permissionCheckError,
     ...permissionCapabilities(platform, result.grantedPermissions),
@@ -363,11 +364,21 @@ export const sendReviewedAutomationReply = async (userId: string, accountId: str
 export const subscribeInstagramAccountToWebhooks = async (userId: string, accountId: string, platform: Platform = 'INSTAGRAM') => {
   const account = await ownedAutomationAccount(userId, accountId, platform);
   if (isPublicReplyPlatform(platform)) throw new ValidationError('Nesta rede as respostas públicas são consultadas periodicamente, sem configurar este webhook.');
-  if (!env.WEBHOOK_VERIFY_TOKEN || !env.FB_APP_SECRET) throw new ValidationError('Configure o recebimento de eventos da Meta no servidor.');
+  if (!env.WEBHOOK_VERIFY_TOKEN || !(env.FB_APP_SECRET || env.INSTAGRAM_APP_SECRET)) throw new ValidationError('Configure o recebimento de eventos da Meta no servidor.');
   const status = await getAutomationStatus(userId, accountId, true, platform);
   if (!status.canAutomateComments && !status.canAutomateMessages) throw new ValidationError('A conta ainda não tem permissões para esta automação.');
-  if (!status.grantedPermissions.includes('pages_manage_metadata')) throw new ValidationError('Reconecte a conta e permita receber eventos da Página vinculada.');
   const token = await getDecryptedToken(account.id);
+  if (platform === 'INSTAGRAM' && isInstagramLoginTokenValue(token)) {
+    // Instagram Login has no Facebook Page: the professional account subscribes
+    // itself on graph.instagram.com (POST /me/subscribed_apps). Its webhooks are
+    // signed with the Instagram app secret.
+    if (!env.INSTAGRAM_APP_SECRET) throw new ValidationError('Configure o segredo do app do Instagram (INSTAGRAM_APP_SECRET) no servidor para receber eventos desta conta.');
+    const igFields: string[] = [];
+    if (status.canAutomateComments) igFields.push('comments');
+    if (status.canAutomateMessages) igFields.push('messages');
+    return graphPost('/me/subscribed_apps', token, { subscribed_fields: igFields.join(',') });
+  }
+  if (!status.grantedPermissions.includes('pages_manage_metadata')) throw new ValidationError('Reconecte a conta e permita receber eventos da Página vinculada.');
   const page = await verifyFacebookPageLink(account.pageId!, account.igUserId!, token);
   const fields = ['feed'];
   if (status.canAutomateMessages && status.grantedPermissions.includes('pages_messaging')) fields.push('messages');

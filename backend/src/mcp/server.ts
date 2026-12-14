@@ -21,7 +21,7 @@ Fluxo recomendado:
 
 Segurança:
 - Publicar, agendar, excluir, responder ou excluir comentários, enviar mensagens, ativar automações e desconectar contas exigem confirmação explícita do usuário na conversa.
-- Conectar contas exige que o usuário abra no navegador o link gerado por start_account_connection.
+- Conectar contas exige que o usuário abra no navegador o link gerado por start_account_connection. Para Instagram: provider "facebook" (padrão) traz contas ligadas a uma Página do Facebook; provider "instagram" (Login do Instagram) conecta perfil profissional sem Página.
 - Se uma publicação falhar ou expirar, consulte get_post antes de tentar de novo: nunca repita uma operação de resultado incerto.
 - Os erros trazem a mensagem do servidor; explique-a ao usuário em vez de contornar a validação.`;
 

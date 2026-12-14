@@ -1,5 +1,6 @@
 import { graphGet } from '../../utils/instagram-api';
 import { parseLocationId } from './advanced-settings';
+import { INSTAGRAM_LOGIN_UNSUPPORTED_MESSAGES, isInstagramLoginTokenValue } from './instagram-login-capabilities';
 
 export type InstagramLocation = {
   id: string;
@@ -43,6 +44,9 @@ const FIELDS = 'id,name,location{city,state,country,street},verification_status'
 export const clearLocationCache = () => cache.clear();
 
 export const searchInstagramLocations = async (token: string, query: string): Promise<LocationSearchResult> => {
+  // Page search runs on graph.facebook.com only; an Instagram Login token
+  // cannot look up Pages (and must not read results cached for other tokens).
+  if (isInstagramLoginTokenValue(token)) return { items: [], unavailable: true, message: INSTAGRAM_LOGIN_UNSUPPORTED_MESSAGES.location_search };
   const key = query.trim().toLowerCase();
   const cached = cache.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.value;

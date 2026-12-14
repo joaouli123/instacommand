@@ -4,6 +4,7 @@ import { redisConnection } from '../config/redis';
 
 import { saveProfileSnapshot, savePostInsights } from '../services/instagram/insights.service';
 import { createWeeklyReportNotification } from '../services/notifications.service';
+import { refreshExpiringInstagramLoginTokens } from '../services/instagram/auth.service';
 import { insightsQueue } from '../services/scheduler.service';
 import { jitter } from '../utils/graph-health';
 
@@ -21,6 +22,11 @@ const PAGE = 500;
 
 /** The recurring job: lists due accounts in pages and enqueues one job per account (spread out). */
 async function dispatchDueAccounts() {
+  // Instagram Login tokens last 60 days; renew the ones close to expiring
+  // before collecting with them. A failure never blocks the collection.
+  await refreshExpiringInstagramLoginTokens().then((result) => {
+    if (result.checked) console.log(`Instagram Login tokens: ${result.refreshed} refreshed, ${result.failed} failed.`);
+  }).catch(() => console.warn('Instagram Login token refresh skipped.'));
   let cursor: string | undefined;
   let queued = 0;
   const users = new Set<string>();

@@ -27,6 +27,8 @@ type ConnectedAccount = {
   isActive: boolean
   // True while the server imports posts and metrics (first sync after connecting).
   syncing?: boolean
+  // "facebook" (Facebook Login for Business) or "instagram" (Business Login for Instagram, no Page).
+  authProvider?: string | null
 }
 type ConnectedThreadsAccount = { id: string; username: string; name?: string | null; profilePicUrl?: string | null; isActive: boolean; workspaceAccountId?: string | null }
 type ThreadsOAuthStatus = { appIdConfigured: boolean; appSecretConfigured: boolean; platformConfigured: boolean; credentialSource: 'platform' | 'workspace' | 'missing' }
@@ -35,6 +37,20 @@ import { XAccountsCard } from "@/components/accounts/XAccountsCard"
 import { YouTubeAccountsCard } from "@/components/accounts/YouTubeAccountsCard"
 import { TikTokAccountsCard } from "@/components/accounts/TikTokAccountsCard"
 import { SiX, SiYoutube, SiTiktok } from "@icons-pack/react-simple-icons"
+
+/** Error toast for `connected=0` on the Instagram return (Facebook or Instagram login). */
+function instagramConnectionFailure(reason: string | null, viaInstagramLogin: boolean) {
+  if (reason === "account_workspace_conflict") return "A conta autorizada já está vinculada a outro cadastro do UX Code Social. Entre nesse cadastro ou solicite a transferência dos vínculos. Não é necessário converter o Instagram."
+  if (viaInstagramLogin) {
+    if (reason === "instagram_denied") return "Você cancelou ou o Instagram recusou a autorização. Nenhuma conta foi vinculada."
+    if (reason === "instagram_code") return "O Instagram não retornou o código de autorização. Tente novamente; se continuar, avise o administrador do sistema."
+    if (reason === "instagram_not_configured") return "Login pelo Instagram ainda não configurado. Avise o administrador do sistema ou use a opção pelo Facebook."
+    return "A conexão pelo Instagram falhou. Confira se a conta é profissional (Empresa ou Criador de conteúdo) e tente novamente."
+  }
+  if (reason === "no_professional_instagram") return "Nenhuma conta Instagram elegível foi importada. Verifique na Meta o vínculo com a Página e o acesso concedido ao aplicativo."
+  if (reason === "meta_denied") return "A Meta cancelou ou bloqueou esta conexão. Nenhum token foi salvo."
+  return "A Meta recusou a conexão. Revise a Página, o portfólio e as permissões do aplicativo."
+}
 
 export default function AccountsPage() {
   const queryClient = useQueryClient()
@@ -59,6 +75,8 @@ export default function AccountsPage() {
   const [disconnectingThreadId, setDisconnectingThreadId] = useState<string | null>(null)
   // Set in the tab opened only for the authorization, once the original tab took over.
   const [handedOff, setHandedOff] = useState(false)
+  // The Facebook login came back without any new Instagram account (usually no linked Page).
+  const [noNewInstagram, setNoNewInstagram] = useState(false)
 
   const startOAuth = async (path: string) => {
     // Open synchronously from the click handler so browser popup blockers do
@@ -77,13 +95,20 @@ export default function AccountsPage() {
       else authWindow.location.replace(withAuthLocale(result.url))
     } catch (error) {
       authWindow?.close()
-      toast.error(error instanceof Error ? error.message : t("Não foi possível iniciar a conexão"))
+      toast.error(error instanceof Error ? t(error.message) : t("Não foi possível iniciar a conexão"))
     }
   }
 
   const connectAccount = () => {
     setConnectDialogOpen(false)
     void startOAuth("/auth/facebook/url")
+  }
+
+  // Business Login for Instagram: professional accounts without a Facebook Page.
+  const connectInstagramLogin = () => {
+    setConnectDialogOpen(false)
+    setNoNewInstagram(false)
+    void startOAuth("/auth/instagram/url")
   }
 
   const connectThreads = () => {
@@ -143,6 +168,7 @@ export default function AccountsPage() {
       const params = new URLSearchParams(window.location.search)
       const connected = params.get("connected")
       const reason = params.get("reason")
+      const viaInstagramLogin = params.get("provider") === "instagram"
       const threadsConnected = params.get("threads_connected")
       const xConnected = params.get("x_connected")
       const youtubeConnected = params.get("youtube_connected")
@@ -165,15 +191,19 @@ export default function AccountsPage() {
         }
       }
 
-      if (connected === "1") toast.success(tr("Conta conectada. Importando publicações e métricas…"))
+      // no_new_instagram: only already-connected profiles came back. Their tokens
+      // were renewed (still a success, so other tabs refresh below), but nothing new arrived.
+      if (connected === "1" && reason === "no_new_instagram") toast(tr(viaInstagramLogin
+        ? "Este Instagram já está conectado pelo Facebook. A conexão existente foi mantida e o perfil foi atualizado."
+        : "As conexões existentes foram renovadas, mas a Meta não liberou nenhuma conta nova do Instagram. Se o seu Instagram profissional não tem Página do Facebook, use “Entrar com Instagram”."), { duration: 9000 })
+      else if (connected === "1") toast.success(tr(!viaInstagramLogin
+        ? "Conta conectada. Importando publicações e métricas…"
+        : reason === "instagram_reconnected"
+          ? "Conexão pelo Instagram renovada. Importando publicações e métricas…"
+          : "Conta conectada pelo Instagram. Importando publicações e métricas…"))
       if (connected === "pending") toast.success(tr("A Meta encontrou contas profissionais. Escolha quais deseja vincular."))
-      if (connected === "0") toast.error(tr(reason === "no_professional_instagram"
-        ? "Nenhuma conta Instagram elegível foi importada. Verifique na Meta o vínculo com a Página e o acesso concedido ao aplicativo."
-        : reason === "account_workspace_conflict"
-          ? "A conta autorizada já está vinculada a outro cadastro do UX Code Social. Entre nesse cadastro ou solicite a transferência dos vínculos. Não é necessário converter o Instagram."
-          : reason === "meta_denied"
-          ? "A Meta cancelou ou bloqueou esta conexão. Nenhum token foi salvo."
-          : "A Meta recusou a conexão. Revise a Página, o portfólio e as permissões do aplicativo."))
+      if (connected === "0") toast.error(tr(instagramConnectionFailure(reason, viaInstagramLogin)))
+      if (connected === "1" && reason === "no_new_instagram" && !viaInstagramLogin) setNoNewInstagram(true)
       if (threadsConnected === "1") toast.success(tr("Conta do Threads conectada com sucesso"))
       if (threadsConnected === "0") toast.error(tr(reason === "threads_denied"
         ? "Você cancelou ou a Meta recusou a autorização do Threads. Nenhuma conta foi vinculada."
@@ -365,6 +395,18 @@ export default function AccountsPage() {
     <div className="space-y-6 animate-fade-in">
       <div className="page-header"><div><p className="page-eyebrow">{t("Conexões")}</p><h1 className="page-title">{t("Contas conectadas")}</h1><p className="page-subtitle">{t("Gerencie suas contas do Instagram, Facebook, Threads, X e YouTube.")}</p></div><Button onClick={() => setConnectDialogOpen(true)} className="gap-2 bg-indigo-600 text-white hover:bg-indigo-700"><Plus size={17} />{t("Adicionar conta")}</Button></div>
 
+      {noNewInstagram && <Card role="status" className="flex flex-col gap-3 border-amber-200 bg-amber-50/70 p-4 sm:flex-row sm:items-start">
+        <AlertCircle size={20} className="mt-0.5 shrink-0 text-amber-700" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-amber-950">{t("Nenhuma conta nova do Instagram foi liberada")}</p>
+          <p className="mt-0.5 text-sm leading-6 text-amber-900">{t("A Meta só envia pelo Facebook as contas do Instagram ligadas a uma Página. Se o seu Instagram profissional não tem Página, entre direto com o Instagram.")}</p>
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Button onClick={connectInstagramLogin} className="gap-2 bg-indigo-600 text-white hover:bg-indigo-700"><Instagram size={16} />{t("Entrar com Instagram")}</Button>
+          <Button variant="ghost" onClick={() => setNoNewInstagram(false)}>{t("Fechar")}</Button>
+        </div>
+      </Card>}
+
       {handedOff && <Card className="flex items-start gap-3 border-emerald-200 bg-emerald-50/70 p-4">
         <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-emerald-600" />
         <div><p className="font-semibold text-emerald-900">{t("Conexão concluída")}</p><p className="mt-0.5 text-sm text-emerald-800">{t("A aba original do UX Code Social já foi atualizada com a nova conta. Você pode fechar esta aba.")}</p></div>
@@ -381,7 +423,12 @@ export default function AccountsPage() {
           <div className="grid gap-3">
             <button type="button" onClick={connectAccount} className="flex items-center gap-4 rounded-2xl border border-slate-200 p-4 text-left transition hover:border-indigo-300 hover:bg-indigo-50/60">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-purple-600 via-pink-500 to-orange-400 text-white"><Instagram size={21} /></span>
-              <span className="min-w-0 flex-1"><span className="block font-bold text-slate-900">Instagram + Facebook</span><span className="mt-1 block text-xs leading-5 text-slate-500">{t("A Meta abrirá a seleção de portfólio, Página e contas Instagram profissionais.")}</span></span>
+              <span className="min-w-0 flex-1"><span className="block font-bold text-slate-900">Instagram + Facebook</span><span className="mt-1 block text-xs leading-5 text-slate-500">{t("Para Instagram ligado a uma Página do Facebook. A Meta abrirá a seleção de portfólio, Página e contas profissionais.")}</span></span>
+              <ArrowRight size={18} className="shrink-0 text-indigo-600" />
+            </button>
+            <button type="button" onClick={connectInstagramLogin} className="flex items-center gap-4 rounded-2xl border border-slate-200 p-4 text-left transition hover:border-indigo-300 hover:bg-indigo-50/60">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-amber-400 via-pink-500 to-purple-600 text-white"><Instagram size={21} /></span>
+              <span className="min-w-0 flex-1"><span className="block font-bold text-slate-900">{t("Entrar com Instagram")}</span><span className="mt-1 block text-xs leading-5 text-slate-500">{t("Para Instagram profissional sem Página do Facebook. Entre direto com o usuário e a senha do Instagram.")}</span></span>
               <ArrowRight size={18} className="shrink-0 text-indigo-600" />
             </button>
             <button type="button" onClick={connectThreads} className="flex items-center gap-4 rounded-2xl border border-slate-200 p-4 text-left transition hover:border-indigo-300 hover:bg-indigo-50/60">
@@ -423,7 +470,7 @@ export default function AccountsPage() {
       <details className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"><summary className="cursor-pointer text-sm font-semibold">{t("Personalizar análise de perfil com IA")}</summary><p className="text-sm text-slate-600">{t("Informe seu objetivo e público, depois clique em Analisar com IA na conta desejada. A análise usa a bio, dados disponíveis e até oito legendas recentes dessa conta, enviados ao provedor de IA configurado; pode consumir sua cota.")}</p><div className="grid gap-3 md:grid-cols-2"><label className="text-sm font-semibold">{t("Objetivo (opcional)")}<input value={auditObjective} onChange={event => setAuditObjective(event.target.value)} maxLength={200} placeholder={t("Ex.: atrair clientes para meu serviço")} className="mt-2 w-full rounded-xl border p-3 font-normal" /></label><label className="text-sm font-semibold">{t("Público que deseja atrair (opcional)")}<input value={auditAudience} onChange={event => setAuditAudience(event.target.value)} maxLength={300} placeholder={t("Ex.: pequenos negócios da minha região")} className="mt-2 w-full rounded-xl border p-3 font-normal" /></label></div></details>
       {audit && <ProfileAudit key={auditVersion} audit={audit} username={auditAccount} />}
 
-      {loading ? <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">{t("Carregando contas conectadas...")}</div> : accounts.length === 0 ? <Card className="flex flex-col items-center justify-center gap-4 p-12 text-center"><div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600"><Instagram size={25} /></div><div><h3 className="section-title">{t("Nenhuma conta conectada")}</h3><p className="mt-1 max-w-md text-sm text-slate-500">{t("Clique em Adicionar conta para entrar com a Meta e selecionar suas contas Instagram Business ou Creator.")}</p></div><Button onClick={() => setConnectDialogOpen(true)} className="gap-2 bg-indigo-600 text-white hover:bg-indigo-700"><Plus size={16} />{t("Adicionar conta")}</Button></Card> : <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">{accounts.map((account) => (<Card key={account.id} className="flex flex-col gap-5 p-5 transition-shadow hover:shadow-lg"><div className="flex flex-wrap items-start justify-between gap-2"><div className="flex min-w-0 flex-1 items-center gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-tr from-purple-600 via-pink-500 to-amber-500 text-sm font-bold text-white"><AvatarImage src={account.igProfilePicUrl} alt={t("Avatar de {username}", { username: account.igUsername })} fallback={account.igUsername[0].toUpperCase()} /></div><div className="min-w-0"><h3 className="break-words text-sm font-bold text-slate-900">@{account.igUsername}</h3><p className="text-sm text-slate-500">{t("{count} seguidores", { count: account.igFollowersCount.toLocaleString(locale) })}</p></div></div><Badge variant="success" className="gap-1"><CheckCircle2 size={12} />{t("Ativo")}</Badge></div><div className="rounded-xl bg-slate-50 px-3 py-2.5 text-xs text-slate-500">{account.syncing ? <span className="inline-flex items-center gap-1.5 font-semibold text-indigo-700"><RefreshCw size={12} className="animate-spin" />{t("Importando publicações e métricas…")}</span> : <>{t("Última sincronização")} <span className="font-semibold text-slate-700">{account.lastSyncAt ? new Date(account.lastSyncAt).toLocaleString(locale) : t("Ainda não sincronizada")}</span></>}</div><div className="mt-auto flex flex-wrap gap-2"><Button variant="secondary" onClick={() => syncAccount(account.id)} disabled={syncingId === account.id || account.syncing} className="flex-1 gap-2"><RefreshCw size={15} className={syncingId === account.id || account.syncing ? "animate-spin" : ""} />{syncingId === account.id || account.syncing ? t("Sincronizando") : t("Sincronizar")}</Button><Button variant="outline" onClick={() => analyzeAccount(account)} disabled={Boolean(auditLoadingId)} className="gap-2 text-indigo-700"><Sparkles size={15} />{auditLoadingId === account.id ? t("Analisando") : t("Analisar com IA")}</Button><Button variant="outline" size="icon" title={t("Desconectar @{username}", { username: account.igUsername })} onClick={() => disconnectAccount(account)} className="text-rose-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"><Trash2 size={16} /></Button></div></Card>))}</div>}
+      {loading ? <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">{t("Carregando contas conectadas...")}</div> : accounts.length === 0 ? <Card className="flex flex-col items-center justify-center gap-4 p-12 text-center"><div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600"><Instagram size={25} /></div><div><h3 className="section-title">{t("Nenhuma conta conectada")}</h3><p className="mt-1 max-w-md text-sm text-slate-500">{t("Clique em Adicionar conta para entrar com a Meta e selecionar suas contas Instagram Business ou Creator.")}</p></div><Button onClick={() => setConnectDialogOpen(true)} className="gap-2 bg-indigo-600 text-white hover:bg-indigo-700"><Plus size={16} />{t("Adicionar conta")}</Button></Card> : <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">{accounts.map((account) => (<Card key={account.id} className="flex flex-col gap-5 p-5 transition-shadow hover:shadow-lg"><div className="flex flex-wrap items-start justify-between gap-2"><div className="flex min-w-0 flex-1 items-center gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-tr from-purple-600 via-pink-500 to-amber-500 text-sm font-bold text-white"><AvatarImage src={account.igProfilePicUrl} alt={t("Avatar de {username}", { username: account.igUsername })} fallback={account.igUsername[0].toUpperCase()} /></div><div className="min-w-0"><h3 className="break-words text-sm font-bold text-slate-900">@{account.igUsername}</h3><p className="text-sm text-slate-500">{t("{count} seguidores", { count: account.igFollowersCount.toLocaleString(locale) })}</p></div></div><div className="flex flex-wrap items-center gap-1.5">{account.authProvider === "instagram" && <Badge variant="secondary" title={t("Conectada pelo Login do Instagram, sem Página do Facebook")}>{t("Login Instagram")}</Badge>}<Badge variant="success" className="gap-1"><CheckCircle2 size={12} />{t("Ativo")}</Badge></div></div><div className="rounded-xl bg-slate-50 px-3 py-2.5 text-xs text-slate-500">{account.syncing ? <span className="inline-flex items-center gap-1.5 font-semibold text-indigo-700"><RefreshCw size={12} className="animate-spin" />{t("Importando publicações e métricas…")}</span> : <>{t("Última sincronização")} <span className="font-semibold text-slate-700">{account.lastSyncAt ? new Date(account.lastSyncAt).toLocaleString(locale) : t("Ainda não sincronizada")}</span></>}</div><div className="mt-auto flex flex-wrap gap-2"><Button variant="secondary" onClick={() => syncAccount(account.id)} disabled={syncingId === account.id || account.syncing} className="flex-1 gap-2"><RefreshCw size={15} className={syncingId === account.id || account.syncing ? "animate-spin" : ""} />{syncingId === account.id || account.syncing ? t("Sincronizando") : t("Sincronizar")}</Button><Button variant="outline" onClick={() => analyzeAccount(account)} disabled={Boolean(auditLoadingId)} className="gap-2 text-indigo-700"><Sparkles size={15} />{auditLoadingId === account.id ? t("Analisando") : t("Analisar com IA")}</Button><Button variant="outline" size="icon" title={t("Desconectar @{username}", { username: account.igUsername })} onClick={() => disconnectAccount(account)} className="text-rose-600 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"><Trash2 size={16} /></Button></div></Card>))}</div>}
 
       <Card className="border-slate-200/80 bg-white p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

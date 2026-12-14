@@ -20,13 +20,19 @@ router.get(['/instagram', '/facebook'], (req, res) => {
 });
 
 router.post(['/instagram', '/facebook'], async (req: RawRequest, res) => {
-  if (!env.FB_APP_SECRET) return res.status(503).json({ error: 'Webhook Meta indisponível: falta configurar o segredo do app.' });
+  // Facebook Login (Page) webhooks are signed with the Facebook app secret;
+  // Business Login for Instagram webhooks with the Instagram app secret.
+  const secrets = [env.FB_APP_SECRET, env.INSTAGRAM_APP_SECRET].filter((secret): secret is string => Boolean(secret));
+  if (!secrets.length) return res.status(503).json({ error: 'Webhook Meta indisponível: falta configurar o segredo do app.' });
   const signature = req.header('x-hub-signature-256') || '';
   const rawBody = req.rawBody;
   if (!rawBody || !/^sha256=[a-f0-9]{64}$/i.test(signature)) return res.sendStatus(401);
-  const expected = Buffer.from(`sha256=${createHmac('sha256', env.FB_APP_SECRET).update(rawBody).digest('hex')}`);
   const received = Buffer.from(signature.toLowerCase());
-  if (received.length !== expected.length || !timingSafeEqual(received, expected)) return res.sendStatus(401);
+  const valid = secrets.some((secret) => {
+    const expected = Buffer.from(`sha256=${createHmac('sha256', secret).update(rawBody).digest('hex')}`);
+    return received.length === expected.length && timingSafeEqual(received, expected);
+  });
+  if (!valid) return res.sendStatus(401);
 
   try {
     const events = req.body?.object === 'page' ? parseFacebookWebhookEvents(req.body) : parseInstagramWebhookEvents(req.body);

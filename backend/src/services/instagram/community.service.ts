@@ -2,6 +2,7 @@ import { getPrisma } from '../../lib/prisma';
 
 import { graphGet, graphPost, graphDelete } from '../../utils/instagram-api';
 import { getDecryptedToken } from './auth.service';
+import { isInstagramLoginTokenValue } from './instagram-login-capabilities';
 import { AppError, NotFoundError, ValidationError } from '../../utils/errors';
 import { mediaPreviewUrl } from '../../utils/meta-media';
 import { classifyIntent, CommentIntent, findOwnerReply, summarizeComments } from '../../utils/community-insights';
@@ -76,6 +77,8 @@ export const clearAvatarCache = () => avatarCache.clear();
 
 export const resolveCommenterAvatars = async (igUserId: string, token: string, usernames: string[]) => {
   const result = new Map<string, string | null>();
+  // business_discovery does not exist with Instagram Login: no photos, no calls.
+  if (isInstagramLoginTokenValue(token)) return result;
   const pending: string[] = [];
   const now = Date.now();
   for (const raw of usernames) {

@@ -4,6 +4,7 @@ import { getDecryptedToken } from './instagram/auth.service';
 import { verifyFacebookPageLink } from './instagram/facebook-link.service';
 import { graphGet } from '../utils/instagram-api';
 import { analyticsDays } from './analytics-period';
+import { instagramLoginUnsupportedError } from './instagram/instagram-login-capabilities';
 
 const prisma = getPrisma();
 const count = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
@@ -45,9 +46,12 @@ export async function getFacebookReport(userId: string, accountId: string, days:
   analyticsDays(days);
   const account = await prisma.instagramAccount.findFirst({
     where: { id: accountId, userId, isActive: true },
-    select: { id: true, igUserId: true, igUsername: true, pageId: true },
+    select: { id: true, igUserId: true, igUsername: true, pageId: true, authProvider: true },
   });
   if (!account) return null;
+  // Instagram Login accounts have no Page: 400 before decrypting or calling Meta.
+  // Facebook Login rows without a Page get verifyFacebookPageLink's reconnect message.
+  if (!account.pageId && account.authProvider === 'instagram') throw instagramLoginUnsupportedError('facebook_page');
   const token = await getDecryptedToken(account.id);
   const page = await verifyFacebookPageLink(account.pageId, account.igUserId, token);
   const until = Math.floor(endAt / 1000);

@@ -191,6 +191,7 @@ export function compactAccount(account: any) {
     bio: account.igBio ?? null,
     profilePicUrl: account.igProfilePicUrl ?? null,
     facebookPage: account.pageId ? { id: account.pageId, name: account.pageName ?? null } : null,
+    connectedVia: account.authProvider === 'instagram' ? 'instagram' : account.authProvider === 'facebook' ? 'facebook' : undefined,
     connectedAt: account.connectedAt ?? null,
     lastSyncAt: account.lastSyncAt ?? null,
     syncing: Boolean(account.syncing),

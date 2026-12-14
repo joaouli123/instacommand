@@ -4,6 +4,7 @@ import { getDecryptedThreadsToken, getDecryptedToken, getInstagramGrantedPermiss
 import { verifyFacebookPageLink } from './instagram/facebook-link.service';
 import { graphPost } from '../utils/instagram-api';
 import { AppError, NotFoundError, ValidationError } from '../utils/errors';
+import { isInstagramLoginTokenValue } from './instagram/instagram-login-capabilities';
 import { setTimeout as delay } from 'node:timers/promises';
 
 export const automationDb = getPrisma();
@@ -161,8 +162,15 @@ export async function sendAutomationResponse(account: AutomationAccount, target:
     result = await graphPost(`/${target.commentId}/replies`, token, { message: text });
   } else {
     if (!target.senderId) throw new ValidationError('Destinatário não identificado.');
-    const page = await verifyFacebookPageLink(account.pageId!, account.igUserId!, token);
-    result = await graphPost(`/${page.id}/messages`, token, { recipient: { id: target.senderId }, message: { text }, messaging_type: 'RESPONSE' });
+    if (account.platform === 'INSTAGRAM' && isInstagramLoginTokenValue(token)) {
+      // Instagram Login: no Facebook Page. Direct messages go through the
+      // professional account itself on graph.instagram.com (/<IG_ID>/messages).
+      if (!account.igUserId) throw new ValidationError('Conta do Instagram sem identificador. Reconecte a conta.');
+      result = await graphPost(`/${account.igUserId}/messages`, token, { recipient: { id: target.senderId }, message: { text } });
+    } else {
+      const page = await verifyFacebookPageLink(account.pageId!, account.igUserId!, token);
+      result = await graphPost(`/${page.id}/messages`, token, { recipient: { id: target.senderId }, message: { text }, messaging_type: 'RESPONSE' });
+    }
   }
   const id = result.message_id || result.id;
   if (!id) throw new AppError('A Meta não confirmou o envio. Confira a conversa antes de tentar novamente.', 502);

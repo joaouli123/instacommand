@@ -2,6 +2,7 @@ import { getPrisma } from '../lib/prisma';
 
 import { graphGet } from '../utils/instagram-api';
 import { getDecryptedToken } from './instagram/auth.service';
+import { assertTokenSupports } from './instagram/instagram-login-capabilities';
 import { AppError, InstagramApiError, NotFoundError, ValidationError } from '../utils/errors';
 import {
   normalizePost,
@@ -78,6 +79,8 @@ const loadAccount = async (accountId: string) => {
 };
 
 const resolveHashtagId = async (tag: string, igUserId: string, token: string) => {
+  // Hashtag search exists only with Facebook Login.
+  assertTokenSupports(token, 'hashtag_search');
   // Hashtag ids are global; reuse a stored one before spending a search.
   const known = await prisma.hashtagSearch.findFirst({ where: { hashtag: tag, igHashtagId: { not: null } }, select: { igHashtagId: true } });
   if (known?.igHashtagId) return known.igHashtagId;
@@ -96,6 +99,7 @@ export const searchHashtag = async (hashtag: string, accountId: string, options:
   }
   const account = await loadAccount(accountId);
   const token = await getDecryptedToken(accountId);
+  assertTokenSupports(token, 'hashtag_search');
   let igHashtagId: string;
   let topResponse: any;
   let recentResponse: any;

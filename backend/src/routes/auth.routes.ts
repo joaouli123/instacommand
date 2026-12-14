@@ -1,6 +1,6 @@
 import { getPrisma } from '../lib/prisma';
 import { Router } from 'express';
-import { getOAuthUrl, handleOAuthCallback, getThreadsOAuthUrl, handleThreadsOAuthCallback } from '../services/instagram/auth.service';
+import { getOAuthUrl, handleOAuthCallback, getThreadsOAuthUrl, handleThreadsOAuthCallback, getInstagramLoginOAuthUrl, handleInstagramLoginCallback } from '../services/instagram/auth.service';
 import { authenticate, verifyAuthToken, getBearerOrCookieToken } from '../middleware/auth';
 
 import jwt from 'jsonwebtoken';
@@ -21,7 +21,7 @@ import { autoLinkThreadsAccounts, linkAfterConnect, ownedWorkspaceId } from '../
 const router = Router();
 const prisma = getPrisma();
 
-type OAuthPurpose = 'meta' | 'threads';
+type OAuthPurpose = 'meta' | 'threads' | 'instagram';
 
 type OAuthSessionHandoff = {
   sub?: string;
@@ -211,14 +211,32 @@ router.get('/facebook/callback', async (req, res) => {
     const user = await prisma.user.findUnique({ where: { id: state.userId } });
     if (!user) return res.redirect(loginUrl('/accounts'));
 
+    // Remember what was already connected so a Meta dialog that only returns
+    // those accounts is not reported as a new successful connection.
+    const previouslyActive = new Set((await prisma.instagramAccount.findMany({
+      // An Instagram Login connection upgraded to Facebook Login counts as new.
+      where: { userId: user.id, isActive: true, authProvider: 'facebook' },
+      select: { igUserId: true },
+    })).map((account) => account.igUserId));
     const accounts = await handleOAuthCallback(code, user.id);
     // Import profile, posts and metrics now instead of waiting for the
     // scheduled collector; the redirect does not wait for it.
     syncAccountsInBackground(accounts.filter((account: any) => account.isActive).map((account: any) => account.id));
     const oauthSession = createOAuthSessionHandoff(user.id, state.binding);
-    const destination = accounts.length > 0
-      ? `${env.FRONTEND_URL.replace(/\/$/, '')}/accounts?connected=${accounts.some((account: any) => account.selectionPending) ? 'pending' : '1'}&oauth_session=${encodeURIComponent(oauthSession)}`
-      : `${env.FRONTEND_URL.replace(/\/$/, '')}/accounts?connected=0&reason=no_professional_instagram&oauth_session=${encodeURIComponent(oauthSession)}`;
+    const pending = accounts.some((account: any) => account.selectionPending);
+    const arrivedNew = accounts.some((account: any) => account.isActive && !previouslyActive.has(account.igUserId));
+    const frontend = env.FRONTEND_URL.replace(/\/$/, '');
+    const destination = accounts.length === 0
+      ? `${frontend}/accounts?connected=0&reason=no_professional_instagram&oauth_session=${encodeURIComponent(oauthSession)}`
+      : pending
+        ? `${frontend}/accounts?connected=pending&oauth_session=${encodeURIComponent(oauthSession)}`
+        : arrivedNew
+          ? `${frontend}/accounts?connected=1&oauth_session=${encodeURIComponent(oauthSession)}`
+          // Only already-connected profiles came back. Their tokens and
+          // permissions were renewed, so this is still a success (open tabs must
+          // refresh); the reason tells the user nothing new was found, which is
+          // typical of an Instagram account without a Facebook Page.
+          : `${frontend}/accounts?connected=1&reason=no_new_instagram&oauth_session=${encodeURIComponent(oauthSession)}`;
     return res.redirect(destination);
   } catch (error) {
     console.error('Meta OAuth callback failed'); // provider errors may contain credentials
@@ -226,6 +244,72 @@ router.get('/facebook/callback', async (req, res) => {
       ? 'account_workspace_conflict'
       : 'meta_connection';
     return res.redirect(`${env.FRONTEND_URL.replace(/\/$/, '')}/accounts?connected=0&reason=${reason}`);
+  }
+});
+
+// Business Login for Instagram: connects a professional Instagram account
+// directly (graph.instagram.com), without a Facebook Page.
+const instagramNotConfigured = (error: unknown) => error instanceof Error && error.message === 'INSTAGRAM_OAUTH_NOT_CONFIGURED';
+
+router.get('/instagram/url', authenticate, async (req: any, res, next) => {
+  try {
+    const user = await prisma.user.findUnique({ where: { id: req.user.id } });
+    if (!user) return res.status(401).json({ error: 'Sessão inválida.' });
+
+    const state = createOAuthState(user.id, 'instagram', getBearerOrCookieToken(req)!);
+    return res.json({ url: await getInstagramLoginOAuthUrl(user.id, state) });
+  } catch (error) {
+    if (instagramNotConfigured(error)) {
+      return res.status(503).json({ error: 'Login pelo Instagram ainda não configurado.', code: 'INSTAGRAM_OAUTH_NOT_CONFIGURED' });
+    }
+    return next(error);
+  }
+});
+
+router.get('/instagram', async (req: any, res, next) => {
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.redirect(loginUrl('/accounts'));
+
+    const state = createOAuthState(user.id, 'instagram', getBearerOrCookieToken(req)!);
+    return res.redirect(await getInstagramLoginOAuthUrl(user.id, state));
+  } catch (error) {
+    if (instagramNotConfigured(error)) {
+      return res.redirect(`${env.FRONTEND_URL.replace(/\/$/, '')}/accounts?connected=0&provider=instagram&reason=instagram_not_configured`);
+    }
+    return next(error);
+  }
+});
+
+router.get('/instagram/callback', async (req, res) => {
+  const state = await getOAuthState(req.query.state, 'instagram');
+  if (!state) return res.redirect(`${loginUrl('/accounts')}&reason=oauth_state`);
+  const accountsUrl = `${env.FRONTEND_URL.replace(/\/$/, '')}/accounts`;
+
+  try {
+    const { code, error } = req.query;
+    if (error) return res.redirect(`${accountsUrl}?connected=0&provider=instagram&reason=instagram_denied`);
+    if (!code || typeof code !== 'string') return res.redirect(`${accountsUrl}?connected=0&provider=instagram&reason=instagram_code`);
+
+    const user = await prisma.user.findUnique({ where: { id: state.userId } });
+    if (!user) return res.redirect(loginUrl('/accounts'));
+
+    const result = await handleInstagramLoginCallback(code, user.id);
+    if (result.account.isActive) syncAccountsInBackground([result.account.id]);
+    const oauthSession = createOAuthSessionHandoff(user.id, state.binding);
+    // created: new or reactivated profile. keptFacebookConnection: the profile
+    // is already active through Facebook Login, so nothing new was connected.
+    // Otherwise an active Instagram Login connection had its token renewed.
+    const outcome = result.created
+      ? 'connected=1'
+      : result.keptFacebookConnection ? 'connected=1&reason=no_new_instagram' : 'connected=1&reason=instagram_reconnected';
+    return res.redirect(`${accountsUrl}?${outcome}&provider=instagram&oauth_session=${encodeURIComponent(oauthSession)}`);
+  } catch (error) {
+    console.error('Instagram Login callback failed'); // provider errors may contain credentials
+    const reason = error instanceof Error && error.message === 'META_ACCOUNT_WORKSPACE_CONFLICT'
+      ? 'account_workspace_conflict'
+      : instagramNotConfigured(error) ? 'instagram_not_configured' : 'instagram_connection';
+    return res.redirect(`${accountsUrl}?connected=0&provider=instagram&reason=${reason}`);
   }
 });
 

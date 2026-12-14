@@ -156,6 +156,11 @@ model InstagramAccount {
   pageName         String?
   pageAccessToken  String // Encrypted access token
   tokenExpiresAt   DateTime?
+  // "facebook" = Facebook Login for Business (Page token); "instagram" =
+  // Business Login for Instagram (graph.instagram.com token, no Page).
+  authProvider     String    @default("facebook")
+  // Comma-separated permissions granted on the Instagram Login consent screen.
+  grantedScopes    String?
   isActive         Boolean   @default(true)
   selectionPending Boolean   @default(false)
   connectedAt      DateTime  @default(now())

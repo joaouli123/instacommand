@@ -15,6 +15,7 @@ import { mediaPreviewUrl } from '../../utils/meta-media';
 import { instagramImage } from './image-delivery';
 import { graphUsagePercent, isTransientGraphError, jitter } from '../../utils/graph-health';
 import { LATE_PUBLISH_WINDOW_MS, MISSED_SCHEDULE_MESSAGE } from '../../utils/publish-timing';
+import { assertTokenSupports } from './instagram-login-capabilities';
 
 /** Keeps Meta's code and reason in the post's error, so a refusal can be acted on. */
 const publishFailure = (error: unknown) => {
@@ -48,6 +49,9 @@ export const createMediaContainer = async (
   caption?: string,
   advanced: { isAiGenerated?: boolean; audioId?: string | null; audioVolume?: number | null; videoVolume?: number | null; settings?: InstagramAdvancedSettings | null } = {},
 ) => {
+  // The Audio API (audio_configuration) exists only with Facebook Login. Stop
+  // before uploading anything so the post fails with a clear reason.
+  if (mediaType === 'REEL' && advanced.audioId) assertTokenSupports(token, 'audio');
   let params: any = { caption };
   const prepared: string[] = [];
   for (const url of mediaUrls) prepared.push(await instagramImage(url, mediaType === 'STORY'));

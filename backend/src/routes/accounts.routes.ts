@@ -18,8 +18,15 @@ router.use(authenticate);
 router.get('/', async (req: any, res, next) => {
   try {
     const accounts = await getConnectedAccounts(req.user.id);
+    // How each account was connected ("facebook" | "instagram"), so the UI can
+    // label Business Login for Instagram connections (no Facebook Page).
+    const providers = await prisma.instagramAccount.findMany({
+      where: { userId: req.user.id, id: { in: accounts.map((account) => account.id) } },
+      select: { id: true, authProvider: true },
+    });
+    const providerById = new Map(providers.map((row) => [row.id, row.authProvider]));
     // `syncing` lets open tabs show progress and refresh when the first import ends.
-    res.json(accounts.map((account) => ({ ...account, syncing: isAccountSyncRunning(account.id) })));
+    res.json(accounts.map((account) => ({ ...account, authProvider: providerById.get(account.id) ?? 'facebook', syncing: isAccountSyncRunning(account.id) })));
   } catch (error) {
     next(error);
   }
@@ -117,6 +124,7 @@ router.get('/:id', async (req: any, res, next) => {
         igMediaCount: true,
         pageId: true,
         pageName: true,
+        authProvider: true,
         isActive: true,
         connectedAt: true,
         lastSyncAt: true,

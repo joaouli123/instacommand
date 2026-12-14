@@ -2,6 +2,7 @@ import { getPrisma } from '../../lib/prisma';
 
 import { graphGet, graphGetAllWithStatus } from '../../utils/instagram-api';
 import { getDecryptedToken } from './auth.service';
+import { isInstagramLoginTokenValue } from './instagram-login-capabilities';
 import { MediaType } from '@prisma/client';
 import { maybeNotifyEngagement } from '../notifications.service';
 import { analyticsDays, publicationPeriod } from '../analytics-period';
@@ -310,8 +311,12 @@ export const saveProfileSnapshot = async (accountId: string) => {
   
   // Basic profile data. The picture URL is a signed Meta CDN link that
   // expires, so it is refreshed on every sync together with name and bio.
-  const profileData = await graphGet(`/${account.igUserId}`, token, {
-    fields: 'username,name,biography,profile_picture_url,followers_count,follows_count,media_count',
+  const profileFields = 'username,name,biography,profile_picture_url,followers_count,follows_count,media_count';
+  const profileData = await graphGet(`/${account.igUserId}`, token, { fields: profileFields }).catch(async (error: any) => {
+    // Instagram Login (graph.instagram.com) may not expose biography for every
+    // account type; retry once without it instead of failing the whole sync.
+    if (!isInstagramLoginTokenValue(token)) throw error;
+    return graphGet(`/${account.igUserId}`, token, { fields: profileFields.replace('biography,', '') });
   });
 
   // Insights require the advanced instagram_manage_insights permission. Keep

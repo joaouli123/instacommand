@@ -1,6 +1,7 @@
 import { getPrisma } from '../../lib/prisma';
 import { env } from '../../config/env';
 import { graphGet, graphGetAll } from '../../utils/instagram-api';
+import { markInstagramLoginToken } from '../../utils/instagram-login-token';
 
 import crypto from 'crypto';
 import { AppError } from '../../utils/errors';
@@ -448,40 +449,52 @@ export const handleOAuthCallback = async (code: string, userId: string) => {
     const needsSelection = existingAccount?.isActive === false;
     // A partial portfolio response must not erase an existing Page or its token.
     const preservePage = !page && Boolean(existingAccount?.pageId);
-    const account = await prisma.instagramAccount.upsert({
-      where: { igUserId: igId },
-      update: {
-        igUsername: profileData.username,
-        igName: profileData.name,
-        igProfilePicUrl: profileData.profile_picture_url,
-        igBio: profileData.biography,
-        igFollowersCount: profileData.followers_count,
-        igFollowsCount: profileData.follows_count,
-        igMediaCount: profileData.media_count,
-        pageId: preservePage ? undefined : page?.id || '',
-        pageName: preservePage ? undefined : page?.name || null,
-        pageAccessToken: preservePage ? undefined : encryptedToken,
-        isActive: !needsSelection,
-        selectionPending: needsSelection,
-        userId,
-      },
-      create: {
-        igUserId: igId,
-        igUsername: profileData.username,
-        igName: profileData.name,
-        igProfilePicUrl: profileData.profile_picture_url,
-        igBio: profileData.biography,
-        igFollowersCount: profileData.followers_count,
-        igFollowsCount: profileData.follows_count,
-        igMediaCount: profileData.media_count,
-        pageId: page?.id || '',
-        pageName: page?.name || null,
-        pageAccessToken: encryptedToken,
-        userId,
-        isActive: true,
-        selectionPending: false,
-      },
-    });
+    // The owner is part of the write so a concurrent claim by another
+    // workspace cannot move this row; the insert then hits the unique igUserId.
+    let account;
+    try {
+      account = await prisma.instagramAccount.upsert({
+        where: { igUserId: igId, userId },
+        update: {
+          igUsername: profileData.username,
+          igName: profileData.name,
+          igProfilePicUrl: profileData.profile_picture_url,
+          igBio: profileData.biography,
+          igFollowersCount: profileData.followers_count,
+          igFollowsCount: profileData.follows_count,
+          igMediaCount: profileData.media_count,
+          pageId: preservePage ? undefined : page?.id || '',
+          pageName: preservePage ? undefined : page?.name || null,
+          pageAccessToken: preservePage ? undefined : encryptedToken,
+          // A Facebook token replaces an Instagram Login token on this row.
+          ...(preservePage ? {} : { authProvider: 'facebook', grantedScopes: null, tokenExpiresAt: null }),
+          isActive: !needsSelection,
+          selectionPending: needsSelection,
+          userId,
+        },
+        create: {
+          igUserId: igId,
+          igUsername: profileData.username,
+          igName: profileData.name,
+          igProfilePicUrl: profileData.profile_picture_url,
+          igBio: profileData.biography,
+          igFollowersCount: profileData.followers_count,
+          igFollowsCount: profileData.follows_count,
+          igMediaCount: profileData.media_count,
+          pageId: page?.id || '',
+          pageName: page?.name || null,
+          pageAccessToken: encryptedToken,
+          authProvider: 'facebook',
+          userId,
+          isActive: true,
+          selectionPending: false,
+        },
+      });
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      ownershipConflicts += 1;
+      return;
+    }
     connectedAccounts.push(account);
   };
 
@@ -629,15 +642,48 @@ export const getDecryptedToken = async (accountId: string) => {
     where: { id: accountId },
   });
   if (!account) throw new Error('Account not found');
-  return decrypt(account.pageAccessToken);
+  const token = decrypt(account.pageAccessToken);
+  // The stored provider, not the token text, decides the Graph host.
+  if (account.authProvider === 'instagram') markInstagramLoginToken(token);
+  return token;
+};
+
+// Business Login for Instagram grants instagram_business_* permissions. The
+// rest of the app checks the Facebook Login names, so expose both.
+const INSTAGRAM_LOGIN_SCOPE_ALIASES: Record<string, string[]> = {
+  instagram_business_basic: ['instagram_basic'],
+  instagram_business_content_publish: ['instagram_content_publish'],
+  instagram_business_manage_comments: ['instagram_manage_comments'],
+  instagram_business_manage_messages: ['instagram_manage_messages'],
+  instagram_business_manage_insights: ['instagram_manage_insights'],
+};
+
+export const expandInstagramLoginScopes = (granted: string[]) => {
+  const scopes = new Set<string>();
+  for (const scope of granted.map((value) => value.trim()).filter(Boolean)) {
+    scopes.add(scope);
+    for (const alias of INSTAGRAM_LOGIN_SCOPE_ALIASES[scope] || []) scopes.add(alias);
+  }
+  return [...scopes];
 };
 
 export const getInstagramGrantedPermissions = async (accountId: string): Promise<string[]> => {
   const account = await prisma.instagramAccount.findUnique({
     where: { id: accountId },
-    select: { userId: true, pageAccessToken: true },
+    select: { userId: true, pageAccessToken: true, authProvider: true, grantedScopes: true, tokenExpiresAt: true },
   });
   if (!account) throw new Error('Account not found');
+  if (account.authProvider === 'instagram') {
+    // Instagram Login tokens cannot be inspected with the Facebook app's
+    // debug_token. Meta returns the granted permissions with the token.
+    if (account.tokenExpiresAt && account.tokenExpiresAt.getTime() <= Date.now()) {
+      throw new Error('A autorização da conta não é mais válida. Reconecte a conta para continuar.');
+    }
+    // Rows saved without Meta's "permissions" field hold the requested scopes;
+    // an empty value falls back to them (Instagram Login is all-or-nothing).
+    const granted = (account.grantedScopes || '').split(',').map((scope) => scope.trim()).filter(Boolean);
+    return expandInstagramLoginScopes(granted.length ? granted : instagramScopes());
+  }
   const credentials = await getMetaCredentials(account.userId);
   if (!credentials.appId || !credentials.appSecret) throw new Error('A configuração do aplicativo Meta não permite verificar as permissões desta conta.');
   const token = decrypt(account.pageAccessToken);
@@ -729,6 +775,216 @@ export const handleThreadsOAuthCallback = async (code: string, userId: string) =
       lastSyncAt: new Date(),
     },
   });
+};
+
+// ---------------------------------------------------------------------------
+// Business Login for Instagram (Instagram API with Instagram Login).
+// Connects an Instagram professional account directly, without a Facebook Page.
+// ---------------------------------------------------------------------------
+
+export const getInstagramLoginCredentials = async (_userId?: string): Promise<MetaCredentials> => {
+  // Only the platform app is supported: there are no workspace-owned
+  // Instagram app fields, and the Facebook app's ID/secret are a different pair.
+  const appId = process.env.INSTAGRAM_APP_ID || env.INSTAGRAM_APP_ID || '';
+  const appSecret = process.env.INSTAGRAM_APP_SECRET || env.INSTAGRAM_APP_SECRET || '';
+  return appId && appSecret ? { appId, appSecret, clientToken: '' } : { appId: '', appSecret: '', clientToken: '' };
+};
+
+const instagramScopes = () => (env.INSTAGRAM_OAUTH_SCOPES || '')
+  .split(/[\s,]+/)
+  .map((scope) => scope.trim())
+  .filter(Boolean);
+
+export const getInstagramLoginOAuthUrl = async (userId: string, state?: string) => {
+  const credentials = await getInstagramLoginCredentials(userId);
+  if (!credentials.appId || !credentials.appSecret) {
+    throw new AppError('INSTAGRAM_OAUTH_NOT_CONFIGURED', 503);
+  }
+  const params = new URLSearchParams({
+    client_id: credentials.appId,
+    redirect_uri: env.INSTAGRAM_REDIRECT_URI,
+    response_type: 'code',
+    scope: instagramScopes().join(','),
+    ...(state ? { state } : {}),
+  });
+  return `https://www.instagram.com/oauth/authorize?${params.toString()}`;
+};
+
+const instagramLoginRequest = async (url: string, options: RequestInit = {}) => {
+  const response = await fetch(url, { ...options, signal: options.signal || AbortSignal.timeout(30_000) });
+  const data: any = await response.json().catch(() => ({}));
+  if (!response.ok || data?.error || data?.error_type) {
+    // Never include the provider payload: it can echo codes or tokens.
+    const code = data?.error?.code ?? data?.code;
+    throw new Error(`INSTAGRAM_LOGIN_REQUEST_FAILED${code ? `:${code}` : ''}:${response.status}`);
+  }
+  return data;
+};
+
+const INSTAGRAM_PROFILE_FIELDS = 'user_id,username,name,profile_picture_url,biography,followers_count,follows_count,media_count,account_type';
+// Meta's /me field table for Instagram Login does not list biography, so the
+// retry only drops it and keeps the counts.
+const INSTAGRAM_PROFILE_FALLBACK_FIELDS = 'user_id,username,name,profile_picture_url,followers_count,follows_count,media_count,account_type';
+
+const isUniqueViolation = (error: unknown) => (error as { code?: string } | null)?.code === 'P2002';
+
+const parseGrantedScopes = (value: unknown): string[] => {
+  if (Array.isArray(value)) return value.map(String);
+  if (typeof value === 'string') return value.split(',');
+  return [];
+};
+
+export const handleInstagramLoginCallback = async (rawCode: string, userId: string) => {
+  const credentials = await getInstagramLoginCredentials(userId);
+  if (!credentials.appId || !credentials.appSecret) throw new AppError('INSTAGRAM_OAUTH_NOT_CONFIGURED', 503);
+  // Instagram appends "#_" to the redirect; it is not part of the code.
+  const code = rawCode.replace(/#_$/, '');
+
+  const shortResponse = await instagramLoginRequest('https://api.instagram.com/oauth/access_token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: credentials.appId,
+      client_secret: credentials.appSecret,
+      grant_type: 'authorization_code',
+      redirect_uri: env.INSTAGRAM_REDIRECT_URI,
+      code,
+    }),
+  });
+  // Meta documents the response wrapped in data[]; older apps get it flat.
+  const shortToken = Array.isArray(shortResponse?.data) ? shortResponse.data[0] || {} : shortResponse;
+  if (typeof shortToken.access_token !== 'string' || !shortToken.access_token) throw new Error('INSTAGRAM_LOGIN_NO_TOKEN');
+  const returnedScopes = parseGrantedScopes(shortToken.permissions).map((scope) => scope.trim()).filter(Boolean);
+  // Instagram Login grants the requested scopes all-or-nothing; when Meta omits
+  // "permissions" store the requested set instead of an empty grant.
+  const grantedScopes = returnedScopes.length ? returnedScopes : instagramScopes();
+
+  const longParams = new URLSearchParams({
+    grant_type: 'ig_exchange_token',
+    client_secret: credentials.appSecret,
+    access_token: shortToken.access_token,
+  });
+  const longToken = await instagramLoginRequest(`https://graph.instagram.com/access_token?${longParams.toString()}`);
+  if (typeof longToken.access_token !== 'string' || !longToken.access_token) throw new Error('INSTAGRAM_LOGIN_NO_TOKEN');
+  const accessToken: string = longToken.access_token;
+  markInstagramLoginToken(accessToken);
+  const expiresIn = Number(longToken.expires_in) || 60 * 24 * 60 * 60;
+  const tokenExpiresAt = new Date(Date.now() + expiresIn * 1000);
+
+  let profile: any;
+  try {
+    profile = await graphGet('/me', accessToken, { fields: INSTAGRAM_PROFILE_FIELDS });
+  } catch {
+    // Some fields can be unavailable for an account; keep everything else.
+    profile = await graphGet('/me', accessToken, { fields: INSTAGRAM_PROFILE_FALLBACK_FIELDS });
+  }
+  // user_id is the professional account ID, the same ID Facebook Login stores.
+  // Never fall back to "id" or the token response's user_id: both are
+  // Instagram-scoped IDs and would duplicate the account under another key.
+  const igUserId = profile?.user_id ? String(profile.user_id) : '';
+  if (!igUserId || !profile?.username) throw new Error('INSTAGRAM_LOGIN_NO_PROFILE');
+
+  const profileFields = {
+    igUsername: profile.username,
+    // Only overwrite fields Meta actually returned.
+    ...(typeof profile.name === 'string' ? { igName: profile.name } : {}),
+    ...(typeof profile.profile_picture_url === 'string' ? { igProfilePicUrl: profile.profile_picture_url } : {}),
+    ...(typeof profile.biography === 'string' ? { igBio: profile.biography } : {}),
+    ...(typeof profile.followers_count === 'number' ? { igFollowersCount: profile.followers_count } : {}),
+    ...(typeof profile.follows_count === 'number' ? { igFollowsCount: profile.follows_count } : {}),
+    ...(typeof profile.media_count === 'number' ? { igMediaCount: profile.media_count } : {}),
+  };
+
+  const existing = await prisma.instagramAccount.findUnique({
+    where: { igUserId },
+    select: { id: true, userId: true, isActive: true, authProvider: true },
+  });
+  if (existing && existing.userId !== userId) {
+    // Never transfer another workspace's account implicitly during OAuth.
+    throw new Error('META_ACCOUNT_WORKSPACE_CONFLICT');
+  }
+
+  if (existing && existing.isActive && existing.authProvider !== 'instagram') {
+    // An active Facebook Login connection keeps its Page token and features;
+    // only the public profile is refreshed.
+    const updated = await prisma.instagramAccount.updateMany({ where: { igUserId, userId }, data: profileFields });
+    if (updated.count === 0) throw new Error('META_ACCOUNT_WORKSPACE_CONFLICT');
+    const account = await prisma.instagramAccount.findUnique({ where: { igUserId } });
+    if (!account || account.userId !== userId) throw new Error('META_ACCOUNT_WORKSPACE_CONFLICT');
+    return { account, created: false, keptFacebookConnection: true };
+  }
+
+  const encryptedToken = encrypt(accessToken);
+  const connection = {
+    authProvider: 'instagram',
+    grantedScopes: grantedScopes.join(','),
+    pageId: '',
+    pageName: null,
+    pageAccessToken: encryptedToken,
+    tokenExpiresAt,
+    isActive: true,
+    selectionPending: false,
+  };
+  // The owner is part of the write: if another workspace claimed the row since
+  // the check above, the update matches nothing and the insert hits the unique
+  // igUserId, which is reported as the same ownership conflict.
+  let account;
+  try {
+    account = await prisma.instagramAccount.upsert({
+      where: { igUserId, userId },
+      update: { ...profileFields, ...connection },
+      create: { igUserId, userId, ...profileFields, ...connection },
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new Error('META_ACCOUNT_WORKSPACE_CONFLICT');
+    throw error;
+  }
+  return { account, created: !existing || !existing.isActive, keptFacebookConnection: false };
+};
+
+const REFRESH_WINDOW_MS = 15 * 24 * 60 * 60 * 1000;
+// Meta only refreshes tokens at least 24h old; a fresh token expires in ~60 days.
+const MIN_TOKEN_AGE_MS = 24 * 60 * 60 * 1000;
+const LONG_LIVED_TOKEN_MS = 60 * 24 * 60 * 60 * 1000;
+
+/**
+ * Refreshes long-lived Instagram Login tokens that expire within 15 days.
+ * Accounts are kept when a refresh fails; only a sanitized reason is logged.
+ */
+export const refreshExpiringInstagramLoginTokens = async (now = new Date()) => {
+  const accounts = await prisma.instagramAccount.findMany({
+    where: {
+      authProvider: 'instagram',
+      isActive: true,
+      tokenExpiresAt: { gt: now, lte: new Date(now.getTime() + REFRESH_WINDOW_MS) },
+    },
+    select: { id: true, pageAccessToken: true, tokenExpiresAt: true },
+    take: 500,
+  });
+  let refreshed = 0;
+  let failed = 0;
+  for (const account of accounts) {
+    // tokenExpiresAt - 60 days approximates when the token was issued.
+    const issuedAt = account.tokenExpiresAt!.getTime() - LONG_LIVED_TOKEN_MS;
+    if (now.getTime() - issuedAt < MIN_TOKEN_AGE_MS) continue;
+    try {
+      const params = new URLSearchParams({ grant_type: 'ig_refresh_token', access_token: decrypt(account.pageAccessToken) });
+      const data = await instagramLoginRequest(`https://graph.instagram.com/refresh_access_token?${params.toString()}`);
+      if (typeof data.access_token !== 'string' || !data.access_token) throw new Error('INSTAGRAM_LOGIN_NO_TOKEN');
+      markInstagramLoginToken(data.access_token);
+      const expiresIn = Number(data.expires_in) || LONG_LIVED_TOKEN_MS / 1000;
+      await prisma.instagramAccount.update({
+        where: { id: account.id },
+        data: { pageAccessToken: encrypt(data.access_token), tokenExpiresAt: new Date(now.getTime() + expiresIn * 1000) },
+      });
+      refreshed += 1;
+    } catch (error) {
+      failed += 1;
+      const reason = error instanceof Error && error.message.startsWith('INSTAGRAM_LOGIN_') ? error.message : 'request_failed';
+      console.warn('Instagram Login token refresh failed:', { accountId: account.id, reason });
+    }
+  }
+  return { checked: accounts.length, refreshed, failed };
 };
 
 export const getConnectedThreadsAccounts = async (userId: string) => {

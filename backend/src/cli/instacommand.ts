@@ -37,7 +37,7 @@ const printJson = (value: unknown) => stdout(JSON.stringify(value, null, 2));
 
 const BOOLEAN_FLAGS = new Set([
   'json', 'yes', 'help', 'version', 'schedule', 'draft', 'queue', 'wait', 'ai-generated', 'all',
-  'disable-comments', 'enable-comments', 'replies', 'stdin', 'no-ai-generated', 'clear-audio',
+  'disable-comments', 'enable-comments', 'replies', 'instagram', 'stdin', 'no-ai-generated', 'clear-audio',
   'ai-label', 'no-ai-label', 'no-feed', 'feed', 'no-location', 'no-cover',
 ]);
 const SHORT_FLAGS: Record<string, string> = { h: 'help', y: 'yes', v: 'version', j: 'json' };
@@ -670,7 +670,7 @@ Conexão
 Contas
   accounts                                   Lista Instagram (+ Página do Facebook) e Threads
   accounts sync <id>                         Atualiza perfil e métricas
-  accounts connect meta|threads|x [--replies]  Gera o link de autorização
+  accounts connect meta|threads|x [--replies] [--instagram]  Gera o link de autorização (--instagram: Login do Instagram, sem Página do Facebook)
   accounts pending                           Contas aguardando seleção
   accounts select <id> [<id>...]             Ativa as contas pendentes escolhidas
   accounts disconnect instagram|threads|x <id> --yes
@@ -811,7 +811,7 @@ async function commandAccounts(ctx: Context, positionals: string[], flags: Flags
   if (action === 'connect') {
     const network = rest[0];
     if (network !== 'meta' && network !== 'threads' && network !== 'x') throw usageError('Use "accounts connect meta", "accounts connect threads" ou "accounts connect x".');
-    const result = await callTool(ctx, 'start_account_connection', { network, enableThreadsReplies: flagBool(flags, 'replies') });
+    const result = await callTool(ctx, 'start_account_connection', { network, enableThreadsReplies: flagBool(flags, 'replies'), ...(network === 'meta' && flagBool(flags, 'instagram') ? { provider: 'instagram' } : {}) });
     return output(ctx, result, () => {
       stdout('Abra este link no navegador para autorizar (válido por 10 minutos):');
       stdout(result.authorizationUrl);
