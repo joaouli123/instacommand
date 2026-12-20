@@ -82,6 +82,13 @@ test('authorize URL uses the Instagram app, Instagram host and instagram_busines
   ]);
 });
 
+test('authorize URL forces the Instagram login screen so another account can be added', async () => {
+  const url = new URL(await auth.getInstagramLoginOAuthUrl('user', 'safe-state'));
+  assert.equal(url.searchParams.get('force_reauth'), 'true');
+  const opted = new URL(await auth.getInstagramLoginOAuthUrl('user', 'safe-state', { forceReauth: false }));
+  assert.equal(opted.searchParams.get('force_reauth'), null);
+});
+
 test('missing Instagram app configuration is a 503, never the Facebook app', async () => {
   delete process.env.INSTAGRAM_APP_SECRET;
   await assert.rejects(auth.getInstagramLoginOAuthUrl('user'), (error) => error.statusCode === 503 && error.message === 'INSTAGRAM_OAUTH_NOT_CONFIGURED');

@@ -25,7 +25,7 @@ export const workspaceTools = [
     name: 'get_workspace_overview',
     title: 'Visão geral do workspace',
     category: 'workspace',
-    description: 'COMECE POR AQUI. Mostra o usuário, as permissões deste token, contas do Instagram (com a Página do Facebook vinculada) e do Threads com seus IDs, contas aguardando seleção, contagem de publicações por status, próximos agendamentos, status da IA e o fuso horário padrão.',
+    description: 'COMECE POR AQUI. Mostra o usuário, as permissões deste token, empresas (contas do Instagram com a Página do Facebook vinculada, e Páginas do Facebook sem Instagram com kind "facebook_page") e do Threads com seus IDs, contas aguardando seleção, contagem de publicações por status, próximos agendamentos, status da IA e o fuso horário padrão.',
     scopes: ['read'],
     annotations: READ,
     inputSchema: {},
@@ -63,6 +63,7 @@ export const workspaceTools = [
         links: { app: env.FRONTEND_URL, integrations: integrationsPageUrl(), mcp: mcpResourceUrl() },
         hints: [
           'Facebook: cada conta do Instagram publica na Página vinculada em facebookPage. Use platforms ["FACEBOOK"].',
+          accounts.some((account: any) => account.kind === 'facebook_page') ? 'Empresas com kind "facebook_page" (instagram null) são só uma Página do Facebook: use apenas platforms ["FACEBOOK"] e o relatório do Facebook; ferramentas do Instagram (métricas, comentários, concorrentes, hashtags) não se aplicam.' : null,
           accounts.length ? null : 'Nenhuma conta do Instagram conectada. Use start_account_connection (escopo admin) e peça ao usuário para abrir o link.',
           pending.length ? 'Há contas de uma conexão antiga aguardando seleção: confirme com o usuário e use list_pending_accounts e select_accounts.' : null,
         ].filter(Boolean),

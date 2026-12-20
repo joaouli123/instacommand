@@ -9,6 +9,7 @@ import { AlertTriangle, CheckCircle2, ChevronDown, Clock3, Hand, History, Messag
 import toast from "react-hot-toast"
 import { api, fetchApi } from "@/lib/api"
 import { useActiveAccount } from "@/hooks/useActiveAccount"
+import { isFacebookOnlyCompany } from "@/lib/company"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -38,7 +39,9 @@ export default function AutomationsPage() {
   const channels = { data: ofCompany(youtubeQuery.data?.accounts, activeAccount?.id || ""), isLoading: youtubeQuery.isLoading }
   const [channelId, setChannelId] = useState("")
   const selectedChannel = channels.data.find((account) => account.id === channelId) || channels.data[0]
-  const accountId = platform === "THREADS" ? selectedThread?.id : platform === "X" ? selectedX?.id : platform === "YOUTUBE" ? selectedChannel?.id : activeAccount?.id
+  // A Facebook-only company (a Page without Instagram) has no Instagram automations.
+  const facebookOnlyInstagram = platform === "INSTAGRAM" && isFacebookOnlyCompany(activeAccount)
+  const accountId = facebookOnlyInstagram ? undefined : platform === "THREADS" ? selectedThread?.id : platform === "X" ? selectedX?.id : platform === "YOUTUBE" ? selectedChannel?.id : activeAccount?.id
   const username = platform === "THREADS" ? selectedThread?.username : platform === "X" ? selectedX?.username : platform === "YOUTUBE" ? selectedChannel?.title : platform === "FACEBOOK" ? activeAccount?.pageName || activeAccount?.igUsername : activeAccount?.igUsername
 
   return <div className="space-y-6 animate-fade-in pb-8">
@@ -66,6 +69,7 @@ export default function AutomationsPage() {
     {platform === "YOUTUBE" && channels.data.length > 1 && <label className="block max-w-sm text-xs font-semibold text-slate-600">{t("Canal do YouTube")}<select className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" value={selectedChannel?.id || ""} onChange={(event) => setChannelId(event.target.value)}>{channels.data.map((account) => <option key={account.id} value={account.id}>{account.title}</option>)}</select></label>}
     {platform === "X" && (xAccounts.data?.length || 0) > 1 && <label className="block max-w-sm text-xs font-semibold text-slate-600">{t("Conta do X")}<select className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" value={selectedX?.id || ""} onChange={(event) => setXId(event.target.value)}>{xAccounts.data?.map((account) => <option key={account.id} value={account.id}>@{account.username}</option>)}</select></label>}
     {(isLoading || (platform === "THREADS" && threads.isLoading) || (platform === "X" && xAccounts.isLoading) || (platform === "YOUTUBE" && channels.isLoading)) ? <Card className="p-6 text-sm text-slate-500">{t("Carregando contas…")}</Card>
+      : facebookOnlyInstagram ? <Card className="flex flex-col items-center gap-3 p-8 text-center"><NetworkBadge platform="FACEBOOK" size={48} /><p className="font-semibold text-slate-900">{t("Esta empresa é só uma Página do Facebook")}</p><p className="max-w-sm text-sm text-slate-500">{t("Ela não tem Instagram vinculado. Configure as automações da Página na opção Facebook.")}</p><Button onClick={() => setPlatform("FACEBOOK")}>{t("Abrir automações do Facebook")}</Button></Card>
       : accountId ? <AutomationWorkspace key={`${platform}:${accountId}`} accountId={accountId} username={username || t("Conta conectada")} platform={platform} />
         : <Card className="flex flex-col items-center gap-3 p-8 text-center"><NetworkBadge platform={platform} size={48} /><p className="font-semibold text-slate-900">{t("Conecte sua conta do {network}", { network: NETWORKS[platform].label })}</p><p className="max-w-sm text-sm text-slate-500">{t("Depois de conectar, você cria as respostas automáticas aqui.")}</p><Button asChild className="bg-indigo-600 text-white hover:bg-indigo-700"><Link href="/accounts">{t("Ir para Contas")}</Link></Button></Card>}
   </div>

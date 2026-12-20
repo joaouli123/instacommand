@@ -7,7 +7,7 @@ const OTHER_USER_COMPANY = '33333333-3333-4333-8333-333333333333';
 let companies = [];
 let threads = [];
 let youtube = [];
-const matches = (row, where) => Object.entries(where).every(([key, value]) => row[key] === value);
+const matches = (row, where) => Object.entries(where).every(([key, value]) => value && typeof value === 'object' && 'not' in value ? row[key] !== value.not : row[key] === value);
 require.cache[require.resolve('@prisma/client')] = { exports: { PrismaClient: class {
   instagramAccount = {
     findFirst: async ({ where }) => companies.find((row) => matches(row, where)) || null,

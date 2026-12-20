@@ -218,8 +218,11 @@ export function postWhereForLink(link: ShareLinkRecord) {
   };
 }
 
-const publicAccount = (account: { igUsername?: string; igName?: string | null; pageName?: string | null; igProfilePicUrl?: string | null } | null | undefined) => account ? {
+// facebookOnly: a company that is only a Facebook Page (igUserId null); its
+// igUsername is the Page name, not an Instagram handle. The id itself is not shared.
+const publicAccount = (account: { igUserId?: string | null; igUsername?: string; igName?: string | null; pageName?: string | null; igProfilePicUrl?: string | null } | null | undefined) => account ? {
   igUsername: account.igUsername || '',
+  facebookOnly: account.igUserId === null,
   name: account.igName || account.pageName || account.igUsername || '',
   pageName: account.pageName || null,
   igProfilePicUrl: account.igProfilePicUrl || null,
@@ -280,7 +283,7 @@ export async function getPublicSchedule(token: unknown, query: { from?: unknown;
     select: {
       id: true, accountId: true, mediaType: true, mediaUrls: true, thumbnailUrl: true, caption: true, hashtags: true,
       platforms: true, scheduledFor: true, status: true,
-      account: { select: { igUsername: true, igName: true, pageName: true, igProfilePicUrl: true } },
+      account: { select: { igUserId: true, igUsername: true, igName: true, pageName: true, igProfilePicUrl: true } },
       threadsAccount: { select: { username: true } },
       xAccount: { select: { username: true, name: true, profilePicUrl: true } },
       youtubeAccount: { select: { title: true, handle: true, thumbnailUrl: true } },

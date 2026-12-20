@@ -1,3 +1,4 @@
+import { accountKind } from '../services/instagram/account-kind';
 import { getPrisma } from '../lib/prisma';
 import { invalidateCached } from '../utils/ttl-cache';
 import { Router } from 'express';
@@ -86,6 +87,28 @@ router.get('/youtube', async (req: any, res, next) => {
   }
 });
 
+// Facebook Pages the last Meta authorization returned without a usable
+// Instagram account. Only names from an authorization in the last hour are
+// returned; older lists are stale and treated as empty.
+const META_SKIPPED_PAGES_TTL_MS = 60 * 60 * 1000;
+router.get('/meta-skipped-pages', async (req: any, res, next) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.id },
+      select: { lastMetaSkippedPages: true, lastMetaSkippedPagesAt: true },
+    });
+    const at = user?.lastMetaSkippedPagesAt;
+    const fresh = at && Date.now() - at.getTime() <= META_SKIPPED_PAGES_TTL_MS;
+    const raw = fresh && Array.isArray(user?.lastMetaSkippedPages) ? user!.lastMetaSkippedPages as any[] : [];
+    const pages = raw
+      .filter((page) => page && typeof page.name === 'string')
+      .map((page) => ({ id: String(page.id ?? ''), name: String(page.name), reason: String(page.reason ?? 'no_instagram') }));
+    res.json({ pages, authorizedAt: fresh ? at!.toISOString() : null });
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get('/pending', async (req: any, res, next) => {
   try {
     res.json(await getPendingConnectedAccounts(req.user.id));
@@ -131,7 +154,8 @@ router.get('/:id', async (req: any, res, next) => {
       },
     });
     if (!account) return res.status(404).json({ error: 'Account not found' });
-    res.json(account);
+    // kind: 'facebook_page' for a Facebook-only company (a Page without Instagram).
+    res.json({ ...account, kind: accountKind(account) });
   } catch (error) {
     next(error);
   }

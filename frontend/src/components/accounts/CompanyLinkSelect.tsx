@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import toast from "react-hot-toast"
 import { api } from "@/lib/api"
 import { useActiveAccount } from "@/hooks/useActiveAccount"
+import { companyLabel } from "@/lib/company"
 
 const QUERY_KEYS = { threads: "threads-accounts", x: "x-accounts", youtube: "youtube-accounts", tiktok: "tiktok-accounts" } as const
 
@@ -20,7 +21,7 @@ export function CompanyLinkSelect({ network, accountId, value, label, onLinked }
       await api.linkNetworkAccount(network, accountId, next || null)
       await queryClient.invalidateQueries({ queryKey: [QUERY_KEYS[network]] })
       onLinked?.()
-      toast.success(next ? `${label} vinculado a @${accounts.find(account => account.id === next)?.igUsername || "empresa"}.` : `${label} sem empresa: não aparece em nenhum relatório nem publicação.`)
+      toast.success(next ? `${label} vinculado a ${companyLabel(accounts.find(account => account.id === next), "empresa")}.` : `${label} sem empresa: não aparece em nenhum relatório nem publicação.`)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível vincular a empresa.")
     } finally {
@@ -32,7 +33,7 @@ export function CompanyLinkSelect({ network, accountId, value, label, onLinked }
     Empresa
     <select value={unlinked ? "" : value!} disabled={saving} onChange={(event) => void change(event.target.value)} aria-label={`Empresa de ${label}`} className={`h-7 max-w-[150px] rounded-md border px-1.5 text-xs font-medium ${unlinked ? "border-amber-300 bg-amber-50 text-amber-900" : "border-slate-200 bg-white text-slate-700"}`}>
       <option value="">{unlinked ? "Escolha a empresa" : "Sem empresa"}</option>
-      {accounts.map(account => <option key={account.id} value={account.id}>@{account.igUsername}</option>)}
+      {accounts.map(account => <option key={account.id} value={account.id}>{companyLabel(account)}</option>)}
     </select>
   </label>
 }

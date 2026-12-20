@@ -20,6 +20,10 @@ model User {
   threadsAppSecret    String?
   geminiApiKey        String?
   geminiModel         String?
+  // Names of the Facebook Pages the last Meta authorization returned without
+  // a usable Instagram account; shown once on the accounts page (1h window).
+  lastMetaSkippedPages   Json?
+  lastMetaSkippedPagesAt DateTime?
   createdAt           DateTime                 @default(now())
   updatedAt           DateTime                 @updatedAt
   accounts            InstagramAccount[]
@@ -144,7 +148,9 @@ model Notification {
 model InstagramAccount {
   id               String    @id @default(uuid())
   userId           String
-  igUserId         String    @unique // Instagram business account ID
+  // Instagram business account ID; null for a Facebook-only company (a Page
+  // without a linked Instagram). Postgres allows many NULLs in the unique index.
+  igUserId         String?   @unique
   igUsername       String
   igName           String?
   igProfilePicUrl  String?

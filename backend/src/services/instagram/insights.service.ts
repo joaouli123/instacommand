@@ -1,3 +1,4 @@
+import { hasInstagram } from './account-kind';
 import { getPrisma } from '../../lib/prisma';
 
 import { graphGet, graphGetAllWithStatus } from '../../utils/instagram-api';
@@ -306,6 +307,23 @@ export const getAudienceDemographics = async (igUserId: string, token: string, a
 export const saveProfileSnapshot = async (accountId: string) => {
   const account = await prisma.instagramAccount.findUnique({ where: { id: accountId } });
   if (!account) return;
+  if (!hasInstagram(account)) {
+    // Facebook-only company (a Page without Instagram): there is no Instagram
+    // profile, media or insight to import. Mark it synced so the collector
+    // does not queue it again on every run.
+    await prisma.instagramAccount.update({ where: { id: accountId }, data: { lastSyncAt: new Date() } });
+    return {
+      profileInsightsAvailable: false,
+      importedMedia: 0,
+      mediaInsightsAvailable: false,
+      removedMedia: 0,
+      mediaSnapshotComplete: true,
+      storiesAvailable: false,
+      importedStories: 0,
+      historyDaysSaved: 0,
+      facebookOnly: true,
+    };
+  }
 
   const token = await getDecryptedToken(accountId);
   
@@ -386,6 +404,7 @@ export const saveProfileSnapshot = async (accountId: string) => {
     storiesAvailable: storySync.available,
     importedStories: storySync.importedStories,
     historyDaysSaved: dailyHistory.saved,
+    facebookOnly: false,
   };
 };
 
@@ -398,6 +417,8 @@ const toPublishedMediaType = (mediaType: string): MediaType => {
 export const syncAccountMedia = async (accountId: string, options: { fetchInsights?: boolean } = {}) => {
   const account = await prisma.instagramAccount.findUnique({ where: { id: accountId } });
   if (!account) return { importedMedia: 0, mediaInsightsAvailable: false, removedMedia: 0, snapshotComplete: false };
+  // Facebook-only company: no Instagram media to import.
+  if (!hasInstagram(account)) return { importedMedia: 0, mediaInsightsAvailable: false, removedMedia: 0, snapshotComplete: true };
 
   const token = await getDecryptedToken(accountId);
   const fetchInsights = options.fetchInsights ?? true;
@@ -513,7 +534,7 @@ export const syncAccountMedia = async (accountId: string, options: { fetchInsigh
 
 export const syncAccountStories = async (accountId: string, options: { fetchInsights?: boolean; token?: string } = {}) => {
   const account = await prisma.instagramAccount.findUnique({ where: { id: accountId } });
-  if (!account) return { available: false, importedStories: 0 };
+  if (!account || !hasInstagram(account)) return { available: false, importedStories: 0 };
   const token = options.token || await getDecryptedToken(accountId);
   let snapshot;
   try {
@@ -568,7 +589,8 @@ export const syncAccountStories = async (accountId: string, options: { fetchInsi
 
 export const savePostInsights = async (accountId: string) => {
   const account = await prisma.instagramAccount.findUnique({ where: { id: accountId }, include: { user: true } });
-  if (!account) return;
+  // Facebook-only companies have no Instagram media insights.
+  if (!account || !hasInstagram(account)) return;
 
   const token = await getDecryptedToken(accountId);
   const posts = await prisma.publishedPost.findMany({

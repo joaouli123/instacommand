@@ -7,11 +7,11 @@ const jwt = require('jsonwebtoken');
 // Redirect outcomes of the Facebook and Instagram Login callbacks, with the services mocked.
 const JWT_SECRET = 'isolated-route-test-secret-not-a-real-key-32';
 const mock = (name, exports) => { require.cache[require.resolve(name)] = { exports }; };
-let server, base, activeRows, facebookAccounts, instagramResult, instagramError, synced;
+let server, base, activeRows, facebookAccounts, facebookSkipped, userUpdates, instagramResult, instagramError, synced;
 before(async () => {
   mock('../dist/config/env', { env: { JWT_SECRET, FRONTEND_URL: 'https://app.example.test', NODE_ENV: 'test' } });
   mock('../dist/lib/prisma', { getPrisma: () => ({
-    user: { findUnique: async ({ where }) => ({ id: where.id, email: 'user@example.test' }) },
+    user: { findUnique: async ({ where }) => ({ id: where.id, email: 'user@example.test' }), update: async (args) => { userUpdates.push(args); return {}; } },
     instagramAccount: { findMany: async ({ where }) => activeRows.filter((row) => row.userId === where.userId && row.isActive && (!where.authProvider || row.authProvider === where.authProvider)) },
   }) });
   mock('../dist/utils/oauth-nonce', { consumeOAuthNonce: async () => true });
@@ -21,7 +21,7 @@ before(async () => {
     getBearerOrCookieToken: () => 'session-token',
   });
   mock('../dist/services/instagram/auth.service', {
-    handleOAuthCallback: async () => facebookAccounts,
+    handleOAuthCallback: async () => ({ accounts: facebookAccounts, skippedPages: facebookSkipped, ownershipConflicts: 0 }),
     handleInstagramLoginCallback: async () => { if (instagramError) throw instagramError; return instagramResult; },
     getInstagramLoginOAuthUrl: async () => {
       if (!process.env.INSTAGRAM_APP_ID) { const error = new Error('INSTAGRAM_OAUTH_NOT_CONFIGURED'); error.statusCode = 503; throw error; }
@@ -37,7 +37,7 @@ before(async () => {
   base = `http://127.0.0.1:${server.address().port}/auth`;
 });
 after(async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); delete process.env.INSTAGRAM_APP_ID; });
-beforeEach(() => { activeRows = []; facebookAccounts = []; instagramResult = null; instagramError = null; synced = []; });
+beforeEach(() => { activeRows = []; facebookAccounts = []; facebookSkipped = []; userUpdates = []; instagramResult = null; instagramError = null; synced = []; });
 
 const state = (purpose) => jwt.sign({ sub: 'current', purpose, nonce: randomUUID(), binding: 'a'.repeat(64) }, JWT_SECRET, { expiresIn: '10m' });
 const callback = async (path, purpose) => {
@@ -107,4 +107,65 @@ test('the authorize URL route returns 503 with a clear message when not configur
   const ok = await fetch(`${base}/instagram/url`);
   assert.equal(ok.status, 200);
   assert.ok((await ok.json()).url.startsWith('https://www.instagram.com/oauth/authorize'));
+});
+
+test('Facebook callback with only Pages that could not be added reports pages_not_added and a count, never names', async () => {
+  facebookSkipped = [
+    { id: 'p2', name: 'LigueMe', reason: 'no_page_token' },
+    { id: 'p3', name: 'Other Page', reason: 'no_page_token' },
+  ];
+  const location = await callback('/facebook/callback', 'meta');
+  assert.equal(location.searchParams.get('connected'), '0');
+  assert.equal(location.searchParams.get('reason'), 'pages_not_added');
+  assert.equal(location.searchParams.get('skipped_pages'), '2');
+  assert.ok(!location.href.includes('LigueMe'));
+  // Names are stored server-side for the authenticated accounts page.
+  assert.equal(userUpdates.length, 1);
+  assert.equal(userUpdates[0].where.id, 'current');
+  assert.deepEqual(userUpdates[0].data.lastMetaSkippedPages.map((page) => page.name), ['LigueMe', 'Other Page']);
+  assert.ok(userUpdates[0].data.lastMetaSkippedPagesAt instanceof Date);
+});
+
+test('Facebook callback with a new profile and skipped Pages keeps success and adds the count', async () => {
+  facebookAccounts = [{ id: 'row-ig1', igUserId: 'ig1', isActive: true, selectionPending: false }];
+  facebookSkipped = [{ id: 'p2', name: 'LigueMe', reason: 'no_page_token' }];
+  const location = await callback('/facebook/callback', 'meta');
+  assert.equal(location.searchParams.get('connected'), '1');
+  assert.equal(location.searchParams.get('reason'), null);
+  assert.equal(location.searchParams.get('skipped_pages'), '1');
+});
+
+test('Instagram Login callback adds the public username to the redirect', async () => {
+  instagramResult = { account: { id: 'row-1', isActive: true, igUsername: 'ligueme.ia' }, created: true, keptFacebookConnection: false };
+  const location = await callback('/instagram/callback', 'instagram');
+  assert.equal(location.searchParams.get('username'), 'ligueme.ia');
+  assert.equal(location.searchParams.get('reason'), null);
+});
+
+test('Instagram Login re-authorizing the same active account reports instagram_same_account', async () => {
+  instagramResult = { account: { id: 'row-1', isActive: true, igUsername: 'uxcode' }, created: false, keptFacebookConnection: false };
+  const location = await callback('/instagram/callback', 'instagram');
+  assert.equal(location.searchParams.get('connected'), '1');
+  assert.equal(location.searchParams.get('reason'), 'instagram_same_account');
+  assert.equal(location.searchParams.get('username'), 'uxcode');
+});
+
+test('a new Facebook-only Page (no Instagram) counts as a new company', async () => {
+  activeRows = [{ userId: 'current', igUserId: 'ig1', pageId: 'page1', isActive: true, authProvider: 'facebook' }];
+  facebookAccounts = [
+    { id: 'row-ig1', igUserId: 'ig1', pageId: 'page1', isActive: true, selectionPending: false },
+    { id: 'row-fb2', igUserId: null, pageId: 'page2', isActive: true, selectionPending: false },
+  ];
+  const location = await callback('/facebook/callback', 'meta');
+  assert.equal(location.searchParams.get('connected'), '1');
+  assert.equal(location.searchParams.get('reason'), null);
+  assert.equal(location.searchParams.get('skipped_pages'), null);
+});
+
+test('renewing an existing Facebook-only Page is reported as nothing new', async () => {
+  activeRows = [{ userId: 'current', igUserId: null, pageId: 'page2', isActive: true, authProvider: 'facebook' }];
+  facebookAccounts = [{ id: 'row-fb2', igUserId: null, pageId: 'page2', isActive: true, selectionPending: false }];
+  const location = await callback('/facebook/callback', 'meta');
+  assert.equal(location.searchParams.get('connected'), '1');
+  assert.equal(location.searchParams.get('reason'), 'no_new_instagram');
 });

@@ -31,8 +31,10 @@ async function dispatchDueAccounts() {
   let queued = 0;
   const users = new Set<string>();
   for (;;) {
+    // Facebook-only companies (a Page without Instagram, igUserId null) have
+    // no Instagram profile or insights to collect.
     const accounts = await prisma.instagramAccount.findMany({
-      where: { isActive: true }, orderBy: { id: 'asc' }, take: PAGE, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      where: { isActive: true, igUserId: { not: null } }, orderBy: { id: 'asc' }, take: PAGE, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       select: { id: true, userId: true, lastSyncAt: true, user: { select: { preferences: { select: { dataRefreshFrequency: true } } } } },
     });
     if (!accounts.length) break;
@@ -62,6 +64,8 @@ export const setupCollectInsightsWorker = () => {
     if (job.name !== 'collect-account') return dispatchDueAccounts();
     const { accountId } = job.data;
     try {
+      // Both skip Facebook-only companies themselves (a job queued before a
+      // row lost its Instagram must not call the Instagram API).
       await saveProfileSnapshot(accountId);
       await savePostInsights(accountId);
     } catch (error) {

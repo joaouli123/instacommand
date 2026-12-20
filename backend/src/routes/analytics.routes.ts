@@ -1,3 +1,4 @@
+import { accountKind, isFacebookOnly } from '../services/instagram/account-kind';
 import { getPrisma } from '../lib/prisma';
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth';
@@ -165,9 +166,11 @@ router.get('/company/:accountId/summary', async (req: any, res, next) => {
       prisma.tikTokAccount.findMany({ where: linked, select: { id: true } }),
     ]);
     const userId = req.user.id;
-    const labels = ['INSTAGRAM', ...(company.pageId ? ['FACEBOOK'] : []), ...threads.map(() => 'THREADS'), ...xProfiles.map(() => 'X'), ...channels.map(() => 'YOUTUBE'), ...tiktoks.map(() => 'TIKTOK')];
+    // A Facebook-only company (a Page without Instagram) has no Instagram summary.
+    const withInstagram = !isFacebookOnly(company);
+    const labels = [...(withInstagram ? ['INSTAGRAM'] : []), ...(company.pageId ? ['FACEBOOK'] : []), ...threads.map(() => 'THREADS'), ...xProfiles.map(() => 'X'), ...channels.map(() => 'YOUTUBE'), ...tiktoks.map(() => 'TIKTOK')];
     const settled = await Promise.allSettled<CompanyNetworkSummary>([
-      getDashboardStats(company.id, days).then((stats) => summarizeInstagram(company, stats)),
+      ...(withInstagram ? [getDashboardStats(company.id, days).then((stats) => summarizeInstagram(company, stats))] : []),
       ...(company.pageId ? [facebookBody(userId, company.id, days).then((body) => summarizeFacebook(company, body))] : []),
       ...threads.map((profile) => threadsBody(userId, profile.id, days).then(summarizeThreads)),
       ...xProfiles.map((profile) => xBody(userId, profile.id, days).then(summarizeX)),
@@ -175,7 +178,7 @@ router.get('/company/:accountId/summary', async (req: any, res, next) => {
       ...tiktoks.map((profile) => tiktokBody(userId, profile.id, days).then(summarizeTikTok)),
     ]);
     const networks = settled.map((result, index) => result.status === 'fulfilled' ? result.value : failedSummary(labels[index], result.reason));
-    return res.json({ company: { id: company.id, igUsername: company.igUsername, pageName: company.pageName }, days, networks,
+    return res.json({ company: { id: company.id, igUsername: company.igUsername, pageName: company.pageName, kind: accountKind(company) }, days, networks,
       missing: (['THREADS', 'X', 'YOUTUBE', 'TIKTOK'] as const).filter((network) => !labels.includes(network)) });
   } catch (error) { next(error); }
 });
@@ -208,8 +211,12 @@ router.get('/:accountId/access', async (req: any, res) => {
   }
 });
 
+// These read the Instagram API itself; a Facebook-only company has no Instagram.
+const FACEBOOK_ONLY_ANALYTICS_MESSAGE = 'Esta empresa é só uma Página do Facebook, sem Instagram vinculado. Veja o relatório na aba Facebook.';
+
 router.get('/:accountId/profile-report', async (req: any, res, next) => {
   try {
+    if (isFacebookOnly(req.account)) return res.status(400).json({ error: FACEBOOK_ONLY_ANALYTICS_MESSAGE, facebookOnly: true });
     const report = await getInstagramProfileReport(req.account, analyticsDays(req.query.days ?? 30));
     res.setHeader('Cache-Control', 'private, no-store');
     res.json(report);
@@ -257,6 +264,7 @@ router.get('/:accountId/posts', async (req, res, next) => {
 
 router.get('/:accountId/audience', async (req: any, res, next) => {
   try {
+    if (isFacebookOnly(req.account)) return res.status(400).json({ error: FACEBOOK_ONLY_ANALYTICS_MESSAGE, facebookOnly: true });
     const audience = req.query.audience === 'engaged' ? 'engaged' : 'followers';
     // Demographics are 30-day aggregates; a sync or reconnect changes the revision part of the key.
     const revision = `${req.account.updatedAt?.getTime?.() ?? ''}:${req.account.lastSyncAt?.getTime?.() ?? ''}`;

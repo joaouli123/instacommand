@@ -7,7 +7,7 @@ export const accountTools = [
     name: 'list_accounts',
     title: 'Listar contas conectadas',
     category: 'accounts',
-    description: 'Lista as contas do Instagram (cada uma com a Página do Facebook vinculada) e as contas do Threads, do X e os canais do YouTube conectados, com os IDs usados nas demais ferramentas.',
+    description: 'Lista as empresas (contas do Instagram, cada uma com a Página do Facebook vinculada, e Páginas do Facebook sem Instagram com kind "facebook_page") e as contas do Threads, do X e os canais do YouTube conectados, com os IDs usados nas demais ferramentas.',
     scopes: ['read'],
     annotations: READ,
     inputSchema: {},
@@ -24,7 +24,7 @@ export const accountTools = [
         x: (x.accounts || []).map((account: any) => ({ id: account.id, username: account.username, name: account.name, followers: account.followersCount ?? null, companyAccountId: account.workspaceAccountId ?? null })),
         youtube: (youtube.accounts || []).map((account: any) => ({ id: account.id, title: account.title, handle: account.handle ?? null, subscribers: account.subscriberCount ?? null, companyAccountId: account.workspaceAccountId ?? null })),
         tiktok: (tiktok.accounts || []).map((account: any) => ({ id: account.id, username: account.username ?? null, name: account.displayName, followers: account.followerCount ?? null, companyAccountId: account.workspaceAccountId ?? null })),
-        note: 'Cada empresa é uma conta do Instagram (id em instagram). Threads, X e YouTube têm companyAccountId: use num post somente as contas cujo companyAccountId é igual ao accountId do post; contas com companyAccountId null precisam ser vinculadas a uma empresa em Contas antes de publicar. Para publicar no Facebook use o accountId da conta do Instagram: o post vai para a Página em facebookPage.',
+        note: 'Cada empresa é uma conta do Instagram (id em instagram). Threads, X e YouTube têm companyAccountId: use num post somente as contas cujo companyAccountId é igual ao accountId do post; contas com companyAccountId null precisam ser vinculadas a uma empresa em Contas antes de publicar. Para publicar no Facebook use o accountId da conta do Instagram: o post vai para a Página em facebookPage. Empresas com kind "facebook_page" (instagram null) são só a Página do Facebook: publique nelas apenas com platforms ["FACEBOOK"].',
       };
     },
   }),
@@ -55,7 +55,7 @@ export const accountTools = [
     name: 'start_account_connection',
     title: 'Conectar nova conta',
     category: 'accounts',
-    description: 'Gera o link oficial de autorização para conectar contas. network "meta" conecta o Instagram profissional (cada conta do Instagram é uma empresa): provider "facebook" (padrão) entra pelo Facebook e só traz Instagram ligado a uma Página do Facebook; provider "instagram" entra direto pelo Instagram (Login do Instagram) e serve para perfil profissional sem Página. Se o login pelo Facebook voltar sem conta nova (reason=no_new_instagram), ofereça provider "instagram". "threads", "x" e "youtube" conectam o perfil e o vinculam à empresa informada em companyAccountId. Entregue o link ao usuário para abrir no navegador (válido por 10 minutos); depois, chame list_accounts para confirmar.',
+    description: 'Gera o link oficial de autorização para conectar contas. network "meta" conecta o Instagram profissional (cada conta do Instagram é uma empresa): provider "facebook" (padrão) entra pelo Facebook e só traz Instagram ligado a uma Página do Facebook; provider "instagram" entra direto pelo Instagram (Login do Instagram) e serve para perfil profissional sem Página. Se o login pelo Facebook voltar sem conta nova (reason=no_new_instagram) ofereça provider "instagram". Páginas sem Instagram vinculado viram empresas só Facebook (kind "facebook_page"); skipped_pages / reason=pages_not_added indica Páginas que a Meta não liberou (sem token da Página) e não viraram empresa. Cada link do Login do Instagram conecta UMA conta: para adicionar outra, chame de novo com provider "instagram" e peça para entrar com a outra conta (a tela de login do Instagram é forçada; se ainda abrir a mesma conta, o usuário deve sair do instagram.com naquele navegador). "threads", "x" e "youtube" conectam o perfil e o vinculam à empresa informada em companyAccountId. Entregue o link ao usuário para abrir no navegador (válido por 10 minutos); depois, chame list_accounts para confirmar.',
     scopes: ['admin'],
     annotations: READ_LIVE,
     inputSchema: {
@@ -78,9 +78,9 @@ export const accountTools = [
         expiresInMinutes: 10,
         ...(network === 'meta' ? { provider: metaProvider } : {}),
         nextSteps: network === 'meta' && metaProvider === 'instagram'
-          ? ['Peça ao usuário para abrir o link e entrar com o Instagram profissional (não precisa de Página do Facebook).', 'Ao terminar, chame list_accounts: a conta aparece ativa com connectedVia "instagram". Publicações e métricas são importadas automaticamente em seguida.']
+          ? ['Peça ao usuário para abrir o link e entrar com o Instagram profissional (não precisa de Página do Facebook).', 'Este link conecta UMA conta. Para adicionar outra, chame start_account_connection de novo com provider "instagram" e peça para entrar com a outra conta; se o Instagram abrir a mesma conta (reason=instagram_same_account), o usuário deve sair do instagram.com naquele navegador e tentar de novo.', 'Ao terminar, chame list_accounts: a conta aparece ativa com connectedVia "instagram". Publicações e métricas são importadas automaticamente em seguida.']
           : network === 'meta'
-          ? ['Peça ao usuário para abrir o link, entrar na Meta e escolher as Páginas e contas profissionais.', 'Se nenhuma conta nova aparecer, o Instagram provavelmente não está ligado a uma Página do Facebook: gere outro link com provider "instagram".', 'Ao terminar, chame list_accounts: as contas autorizadas já aparecem ativas. Publicações e métricas são importadas automaticamente em seguida (alguns segundos a poucos minutos).']
+          ? ['Peça ao usuário para abrir o link, entrar na Meta e escolher as Páginas e contas profissionais.', 'Páginas escolhidas sem Instagram vinculado entram como empresas só Facebook (kind "facebook_page"). Páginas que a Meta não liberou são puladas (skipped_pages) e a tela Contas lista os nomes delas.', 'Se nenhuma conta nova aparecer, o Instagram provavelmente não está ligado a uma Página do Facebook: gere outro link com provider "instagram" (um link por conta do Instagram).', 'Ao terminar, chame list_accounts: as contas autorizadas já aparecem ativas. Publicações e métricas são importadas automaticamente em seguida (alguns segundos a poucos minutos).']
           : [`Peça ao usuário para abrir o link e autorizar ${label}.`, 'Ao terminar, chame list_accounts e confira o companyAccountId do perfil conectado.'],
       };
     },

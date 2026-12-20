@@ -31,10 +31,10 @@ export const EN_COMMON: Record<string, string> = {
   "Expandir menu": "Expand menu",
   "Recolher menu": "Collapse menu",
   "Seu workspace": "Your workspace",
-  "Conta ativa @{username}": "Active account @{username}",
+  "Empresa ativa {name}": "Active company {name}",
   "Selecionar conta": "Select account",
   "Carregando...": "Loading...",
-  "Alternar conta Instagram": "Switch Instagram account",
+  "Alternar empresa": "Switch company",
   "Nenhuma conta ativa": "No active account",
   "Gerenciar todas as contas": "Manage all accounts",
   "Notificações": "Notifications",
@@ -158,4 +158,7 @@ export const EN_COMMON: Record<string, string> = {
   "Preferências salvas": "Preferences saved",
   "Não foi possível salvar as preferências": "Could not save preferences",
   "Alterações descartadas": "Changes discarded",
+  // Facebook-only companies (a Facebook Page without Instagram)
+  "Só Facebook": "Facebook only",
+  "Esta empresa é só uma Página do Facebook": "This company is a Facebook Page only",
 }

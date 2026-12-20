@@ -50,7 +50,9 @@ export async function linkAfterConnect(network: LinkedNetwork, accountId: string
 export async function autoLinkThreadsAccounts(userId: string) {
   const unlinked = await prisma.threadsAccount.findMany({ where: { userId, isActive: true, workspaceAccountId: null }, select: { id: true, username: true } });
   if (!unlinked.length) return;
-  const companies = await prisma.instagramAccount.findMany({ where: { userId, isActive: true }, select: { id: true, igUsername: true } });
+  // Facebook-only companies (igUserId null) store the Page name in igUsername,
+  // which is not an Instagram handle: never match Threads against it.
+  const companies = await prisma.instagramAccount.findMany({ where: { userId, isActive: true, igUserId: { not: null } }, select: { id: true, igUsername: true } });
   for (const profile of unlinked) {
     const match = companies.filter((company) => company.igUsername.toLowerCase() === profile.username.toLowerCase());
     if (match.length === 1) await prisma.threadsAccount.update({ where: { id: profile.id }, data: { workspaceAccountId: match[0].id } });

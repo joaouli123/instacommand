@@ -456,4 +456,8 @@ export const EN_COMPOSER: Record<string, string> = {
   "Só perfis mencionados": "Mentioned profiles only",
   "respostas::Só você": "Only you",
   "O Threads só aceita essa escolha na criação do post.": "Threads only accepts this choice when the post is created.",
+  // Facebook-only companies
+  "Esta empresa é só uma Página do Facebook, sem Instagram vinculado. Desmarque o Instagram e publique no Facebook.": "This company is a Facebook Page only, with no linked Instagram. Unselect Instagram and publish to Facebook.",
+  "Esta empresa é só uma Página do Facebook, sem Instagram vinculado: as publicações vão para a Página. Para usar o Instagram, vincule um Instagram à Página na Meta e conecte de novo com o Facebook.": "This company is a Facebook Page only, with no linked Instagram: posts go to the Page. To use Instagram, link an Instagram account to the Page in Meta and connect with Facebook again.",
+  "Esta empresa não tem Instagram": "This company has no Instagram",
 }

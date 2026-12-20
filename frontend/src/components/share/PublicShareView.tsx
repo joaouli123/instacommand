@@ -12,7 +12,9 @@ import { captionAsPublished } from "@/lib/caption"
 import { cn } from "@/lib/utils"
 import { formatCommentTime, type ClientComment } from "./ClientCommentsPanel"
 
-type PublicAccount = { key: string; igUsername: string; name: string; pageName: string | null; igProfilePicUrl: string | null }
+// facebookOnly: a company that is only a Facebook Page; igUsername then holds the Page name.
+type PublicAccount = { key: string; igUsername: string; name: string; pageName: string | null; igProfilePicUrl: string | null; facebookOnly?: boolean }
+const accountHandle = (account: PublicAccount) => account.facebookOnly ? account.pageName || account.igUsername : `@${account.igUsername}`
 type PublicPost = {
   id: string
   accountKey: string
@@ -131,7 +133,7 @@ export function PublicShareView({ token }: { token: string }) {
           </div>
           <div className="min-w-0">
             <p className="truncate text-lg font-bold sm:text-2xl">{brand ? brand.name : data.link.name}</p>
-            {brand && <p className="truncate text-sm text-white/80">@{brand.igUsername}{data.accounts.length > 1 ? ` e mais ${data.accounts.length - 1}` : ""}</p>}
+            {brand && <p className="truncate text-sm text-white/80">{accountHandle(brand)}{data.accounts.length > 1 ? ` e mais ${data.accounts.length - 1}` : ""}</p>}
           </div>
         </div>
         <div>
@@ -212,7 +214,7 @@ function PostCard({ post, account, commentCount, onOpen }: { post: PublicPost; a
       <div className="mt-auto flex items-center gap-2 pt-2 text-[11px] text-slate-500">
         <span className={cn("flex h-5 items-center gap-1 rounded-md px-1.5", published ? "bg-slate-100 text-slate-500 ring-1 ring-inset ring-slate-200" : "text-white")} style={published ? undefined : { background: platformBackground(post.platforms) }}><PlatformIcons platforms={post.platforms} size={10} color={published ? "#64748b" : "white"} />{published && <CheckCircle2 size={10} aria-label="Publicado" />}</span>
         <span>{FORMAT_LABEL[post.mediaType] || "Feed"}</span>
-        {account && <span className="hidden truncate sm:inline">· @{account.igUsername}</span>}
+        {account && <span className="hidden truncate sm:inline">· {accountHandle(account)}</span>}
         {commentCount > 0 && <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800"><MessageCircle size={11} />{commentCount}</span>}
         <span className={cn("inline-flex items-center gap-1 font-semibold text-indigo-600 opacity-0 transition group-hover:opacity-100", commentCount > 0 ? "" : "ml-auto")}><Eye size={12} />Ver</span>
       </div>

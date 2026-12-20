@@ -1,4 +1,5 @@
 "use client"
+import { companyLabel } from "@/lib/company"
 import { PageHeader } from "@/components/layout/PageHeader"
 import { useXAccounts } from "@/components/accounts/XAccountsCard"
 import { useYouTubeAccounts } from "@/components/accounts/YouTubeAccountsCard"
@@ -171,8 +172,8 @@ export default function CalendarPage() {
           <Button variant="outline" size="sm" className="h-9 rounded-lg" onClick={() => setMonthDate(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>Hoje</Button>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <div className="inline-flex rounded-lg bg-slate-100 p-1" role="group" aria-label="Visualização do calendário"><button className="report-toggle aria-pressed:bg-white aria-pressed:shadow-sm" aria-pressed={view === 'month'} onClick={() => setView('month')}>Mês</button><button className="report-toggle aria-pressed:bg-white aria-pressed:shadow-sm" aria-pressed={view === 'list'} onClick={() => setView('list')}>Lista</button></div>
-            {activeAccount && accounts.length > 1 && <select value={accountId} onChange={(event) => { window.localStorage.setItem("instacommand_active_account", event.target.value); window.dispatchEvent(new Event("instacommand-account-changed")) }} className="hidden h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 sm:block" aria-label="Conta do calendário">{accounts.map((account) => <option key={account.id} value={account.id}>@{account.igUsername}</option>)}</select>}
-            <ShareClientButton accountId={accountId || undefined} accountLabel={activeAccount ? `@${activeAccount.igUsername}` : undefined} />
+            {activeAccount && accounts.length > 1 && <select value={accountId} onChange={(event) => { window.localStorage.setItem("instacommand_active_account", event.target.value); window.dispatchEvent(new Event("instacommand-account-changed")) }} className="hidden h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 sm:block" aria-label="Conta do calendário">{accounts.map((account) => <option key={account.id} value={account.id}>{companyLabel(account)}</option>)}</select>}
+            <ShareClientButton accountId={accountId || undefined} accountLabel={activeAccount ? companyLabel(activeAccount) : undefined} />
             <Button asChild size="sm" className="h-9 gap-1.5 rounded-lg bg-indigo-600 text-xs font-semibold text-white hover:bg-indigo-700"><Link href="/composer"><Plus size={14} />Agendar</Link></Button>
           </div>
         </div>

@@ -1,5 +1,6 @@
 "use client"
 
+import { isFacebookOnlyCompany } from "@/lib/company"
 import type { ReactNode } from "react"
 import { ResearchNetworkTabs, UnavailableNetwork, useResearchNetwork } from "@/components/research/ResearchNetworkTabs"
 import { useEffect, useMemo, useState } from "react"
@@ -150,7 +151,7 @@ export default function CommunityPage() {
   const t = useT()
   if (accountLoading) return <CommunitySkeleton />
   if (!activeAccount) return <Card className="mx-auto max-w-xl p-10 text-center"><Users className="mx-auto mb-3 text-indigo-600" size={28}/><h2 className="text-xl font-bold text-slate-900">{t("Conecte uma conta para abrir a comunidade")}</h2><p className="mt-2 text-sm text-slate-500">{t("Os comentários são carregados diretamente da conta profissional selecionada.")}</p></Card>
-  return <CommunityNetworks accountId={accountId} username={activeAccount.igUsername} />
+  return <CommunityNetworks accountId={accountId} username={activeAccount.igUsername} facebookOnly={isFacebookOnlyCompany(activeAccount)} />
 }
 
 function CommunitySkeleton() {
@@ -511,10 +512,16 @@ const hidesComments = (network?: CommunityNetwork) => network === "youtube" || n
 const canUnhide = (network?: CommunityNetwork) => network === "facebook" || network === "threads"
 
 /** Community per network of the company chosen at the top. */
-function CommunityNetworks({ accountId, username }: { accountId: string; username: string }) {
+function CommunityNetworks({ accountId, username, facebookOnly = false }: { accountId: string; username: string; facebookOnly?: boolean }) {
   const [network, setNetwork] = useResearchNetwork()
   const t = useT()
   const tabs = <ResearchNetworkTabs kind="community" value={network} onChange={setNetwork} />
+  // A Facebook-only company (a Page without Instagram) has no Instagram comments.
+  if (facebookOnly && network === "INSTAGRAM") return <div className="space-y-6 animate-fade-in">
+    <PageHeader eyebrow={t("Relacionamento")} title={t("Comunidade")} description={t("Comentários e conversas de cada rede da empresa selecionada no topo.")} />
+    {tabs}
+    <Card className="mx-auto max-w-xl p-8 text-center"><h2 className="text-lg font-bold text-slate-900">{t("Esta empresa é só uma Página do Facebook")}</h2><p className="mt-2 text-sm text-slate-500">{t("Ela não tem Instagram vinculado. Veja os comentários da Página na aba Facebook.")}</p><Button className="mt-4" onClick={() => setNetwork("FACEBOOK")}>{t("Abrir comentários do Facebook")}</Button></Card>
+  </div>
   if (network !== "X") {
     const key = network.toLowerCase() as CommunityNetwork
     return <AccountCommunity key={`${accountId}:${key}`} accountId={accountId} username={username} network={key} tabs={tabs} />

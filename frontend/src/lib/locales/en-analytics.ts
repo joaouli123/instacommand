@@ -150,7 +150,7 @@ export const EN_ANALYTICS: Record<string, string> = {
   "Visão geral": "Overview",
   "Dashboard": "Dashboard",
   "Os números principais da conta e o que vem a seguir.": "Your account's key numbers and what's coming up next.",
-  "Visão real de @{username}": "Live overview of @{username}",
+  "Visão real de {name}": "Live overview of {name}",
   "Melhor horário encontrado: {day} às {hour}h.": "Best time found: {day} at {hour}:00.",
   "Sincronize a conta para encontrar os melhores horários.": "Sync the account to find the best times to post.",
   "Dom": "Sun",
@@ -203,4 +203,8 @@ export const EN_ANALYTICS: Record<string, string> = {
   "Total ao fim de cada dia, semana ou mês. Antes das coletas do UX Code Social, calculado com os ganhos e perdas diários da Meta. Sem preencher dias ausentes com zero.": "Total at the end of each day, week or month. Before UX Code Social started syncing, it's calculated from Meta's daily gains and losses. Missing days aren't filled with zero.",
   "Interações nas publicações": "Post interactions",
   "Contadores conhecidos dos posts publicados em cada data, acumulados até a coleta. Totais podem ser parciais.": "Known counts for posts published on each date, accumulated up to the sync. Totals may be partial.",
+  // Facebook-only companies
+  "Esta empresa é só uma Página do Facebook, sem Instagram vinculado.": "This company is a Facebook Page only, with no linked Instagram.",
+  "Esta empresa é só uma Página do Facebook, sem Instagram vinculado. Veja os números da Página em Relatórios → Facebook e publique nela pelo compositor.": "This company is a Facebook Page only, with no linked Instagram. See the Page's numbers in Reports → Facebook and publish to it from the composer.",
+  "Ela não tem Instagram vinculado. Veja os números da Página na aba Facebook.": "It has no linked Instagram. See the Page's numbers in the Facebook tab.",
 }

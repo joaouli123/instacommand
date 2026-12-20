@@ -14,10 +14,11 @@ import { ReportChart } from './LazyCharts'
 import { ReportPublications } from './ReportPublications'
 import { ReportAccessNotice } from './ReportAccessNotice'
 import { useLang, useT } from '@/lib/i18n'
+import { isFacebookOnlyCompany } from '@/lib/company'
 
 type Post = { id: string; text: string; createdAt: string; permalink: string | null; image?: string | null; reactions: number | null; comments: number | null; shares: number | null }
 type Total = { value: number; availablePosts: number; complete: boolean }
-type Report = { page: { id: string; name: string | null }; account: { instagram: string }; collectedAt: string;
+type Report = { page: { id: string; name: string | null }; account: { instagram: string | null; kind?: 'instagram' | 'facebook_page' }; collectedAt: string;
   followers: number | null; pageLikes: number | null; posts: Post[]; contentAvailable: boolean; complete: boolean;
   totals: Record<string, Total>; insights: { mediaViews: number | null; mediaViewsAvailable: boolean; daily?: Array<{ date: string; value: number }>; mediaViewsPartial?: boolean; history?: FacebookAudienceHistory; period?: { days: number; limited: boolean; since: string; until: string } };
   issues: string[]; measurement: string; period: { since: string; until: string } }
@@ -61,7 +62,7 @@ export function FacebookReport() {
   const previous = (report as { previous?: { mediaViews: number | null; posts: number | null; totals: Record<string, { value: number | null; complete: boolean; availablePosts: number }> } | null } | undefined)?.previous
   return <section className="min-w-0 space-y-4 sm:space-y-5" aria-label={t('Relatório do Facebook')}>
     <div className="report-header"><div><p className="report-eyebrow">Facebook</p><h2 className="report-title">{t('Desempenho da Página')}</h2><p className="report-description">{t('Acompanhe sua audiência e os conteúdos publicados.')}</p></div>
-      <div className="report-filters"><label>{t('Página')}<select value={accountId} disabled aria-readonly="true"><option value={accountId}>{company?.pageName || t('Página vinculada')} · @{company?.igUsername}</option></select></label><label>{t('Período')}<select value={days} onChange={e => setDays(Number(e.target.value))}>{periods.map(p => <option key={p.days} value={p.days}>{t(p.label)}</option>)}</select></label></div>
+      <div className="report-filters"><label>{t('Página')}<select value={accountId} disabled aria-readonly="true"><option value={accountId}>{isFacebookOnlyCompany(company) ? `${company?.pageName || company?.igUsername} · ${t('Só Facebook')}` : `${company?.pageName || t('Página vinculada')} · @${company?.igUsername}`}</option></select></label><label>{t('Período')}<select value={days} onChange={e => setDays(Number(e.target.value))}>{periods.map(p => <option key={p.days} value={p.days}>{t(p.label)}</option>)}</select></label></div>
     </div>
     <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={query.isFetching} onClick={() => query.refetch()}><RefreshCw size={15} className={`mr-2 ${query.isFetching ? 'animate-spin' : ''}`}/>{t('Atualizar')}</Button><Button variant="outline" disabled={!report?.posts.length} onClick={exportCsv}><Download size={15} className="mr-2"/>{t('Exportar publicações')}</Button></div>
     <ReportAccessNotice accountId={accountId} network="Facebook"/>

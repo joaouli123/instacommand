@@ -9,6 +9,9 @@ import { getSelectedAccountId, getServerAccountId, selectAccount, subscribeToAcc
 export type ActiveAccount = {
   id: string
   igUsername: string
+  // null (kind "facebook_page") for a Facebook-only company: a Page without Instagram.
+  igUserId?: string | null
+  kind?: 'instagram' | 'facebook_page'
   igName?: string | null
   igProfilePicUrl?: string | null
   igFollowersCount: number

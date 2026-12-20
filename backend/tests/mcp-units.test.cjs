@@ -11,7 +11,7 @@ const { isPublicIpAddress, assertFetchableUrl } = require('../dist/utils/safe-fe
 const { parseRedirectUri, redirectUriMatches, verifyPkce, pkceChallengeFor, parseScopeParam, authorizationServerMetadata, protectedResourceMetadata } = require('../dist/services/oauth.service');
 const { asSessionPayload } = require('../dist/middleware/auth');
 const { isApiTokenFormat, generateSecret } = require('../dist/services/api-tokens.service');
-const { mergeHashtagsIntoCaption } = require('../dist/mcp/tool-kit');
+const { mergeHashtagsIntoCaption, compactAccount } = require('../dist/mcp/tool-kit');
 const { detectMediaSignature } = require('../dist/utils/media-signature');
 const { MCP_TOOLS, toolCatalog } = require('../dist/mcp/catalog');
 const { embeddableApiUrl } = require('../dist/routes/downloads.routes');
@@ -215,4 +215,17 @@ test('Zod 4 catalog preserves optional/defaulted parameters and public type labe
   const create = tools.find(tool => tool.name === 'create_post');
   assert.ok(create);
   assert.ok(tools.every(tool => tool.params.every(param => typeof param.type === 'string' && param.type.length)));
+});
+
+test('compactAccount marks a Facebook-only company with kind facebook_page and no Instagram', () => {
+  const page = compactAccount({ id: 'fb', igUserId: null, kind: 'facebook_page', igUsername: 'LigueMe', pageId: 'p1', pageName: 'LigueMe', authProvider: 'facebook' });
+  assert.equal(page.kind, 'facebook_page');
+  assert.equal(page.instagram, null);
+  assert.equal(page.username, null);
+  assert.equal(page.name, 'LigueMe');
+  assert.deepEqual(page.facebookPage, { id: 'p1', name: 'LigueMe' });
+  const instagram = compactAccount({ id: 'ig', igUserId: 'ig1', kind: 'instagram', igUsername: 'uxcode', pageId: '', authProvider: 'instagram' });
+  assert.equal(instagram.kind, 'instagram');
+  assert.equal(instagram.username, 'uxcode');
+  assert.equal(instagram.facebookPage, null);
 });

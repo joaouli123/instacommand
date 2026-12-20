@@ -140,4 +140,7 @@ export const EN_COMMUNITY: Record<string, string> = {
   "Depende de uma permissão da Meta": "Depends on a Meta permission",
   "A busca por palavra-chave do Threads exige a permissão threads_keyword_search, que precisa da aprovação da Meta para este app.": "Threads keyword search requires the threads_keyword_search permission, which needs Meta's approval for this app.",
   "Busca e tendências do X exigem o plano Basic ou superior da API do X.": "X search and trends require the X API Basic plan or higher.",
+  // Facebook-only companies
+  "Ela não tem Instagram vinculado. Veja os comentários da Página na aba Facebook.": "It has no linked Instagram. See the Page's comments in the Facebook tab.",
+  "Abrir comentários do Facebook": "Open Facebook comments",
 }

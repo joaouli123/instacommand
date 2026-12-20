@@ -1,3 +1,4 @@
+import { hasInstagram } from './instagram/account-kind';
 import { getPrisma } from '../lib/prisma';
 import { AutomationPlatform } from '@prisma/client';
 import { getDecryptedThreadsToken, getDecryptedToken, getInstagramGrantedPermissions, getThreadsCredentials } from './instagram/auth.service';
@@ -9,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 export const automationDb = getPrisma();
 export type Platform = AutomationPlatform;
-export type AutomationAccount = { id: string; userId: string; platform: Platform; externalId: string; username: string; pageId?: string; igUserId?: string };
+export type AutomationAccount = { id: string; userId: string; platform: Platform; externalId: string; username: string; pageId?: string; igUserId?: string | null };
 /** Networks where automations only answer publicly and new items are collected by polling. */
 export const isPublicReplyPlatform = (platform: Platform) => platform === 'THREADS' || platform === 'X' || platform === 'YOUTUBE';
 /** Longest automatic reply each network accepts. */
@@ -41,7 +42,9 @@ export async function ownedAutomationAccount(userId: string, accountId: string, 
   const account = await automationDb.instagramAccount.findFirst({ where: { id: accountId, userId, isActive: true, selectionPending: false } });
   if (!account) throw new NotFoundError('Conta do Instagram não encontrada.');
   if (platform === 'FACEBOOK' && !account.pageId) throw new ValidationError('Esta conta não tem uma Página do Facebook vinculada.');
-  return { id: account.id, userId, platform, externalId: platform === 'FACEBOOK' ? account.pageId : account.igUserId,
+  // Facebook-only company (a Page without Instagram): only FACEBOOK applies.
+  if (platform === 'INSTAGRAM' && !hasInstagram(account)) throw new ValidationError('Esta empresa é só uma Página do Facebook, sem Instagram vinculado. Use as automações do Facebook.');
+  return { id: account.id, userId, platform, externalId: platform === 'FACEBOOK' ? account.pageId : account.igUserId as string,
     username: platform === 'FACEBOOK' ? account.pageName || account.igUsername : account.igUsername, pageId: account.pageId, igUserId: account.igUserId };
 }
 
@@ -168,7 +171,10 @@ export async function sendAutomationResponse(account: AutomationAccount, target:
       if (!account.igUserId) throw new ValidationError('Conta do Instagram sem identificador. Reconecte a conta.');
       result = await graphPost(`/${account.igUserId}/messages`, token, { recipient: { id: target.senderId }, message: { text } });
     } else {
-      const page = await verifyFacebookPageLink(account.pageId!, account.igUserId!, token);
+      // A Facebook-only company (no Instagram) verifies the Page itself; an
+      // Instagram destination without its id still fails closed.
+      const igUserId = account.platform === 'FACEBOOK' && account.igUserId == null ? null : account.igUserId || '';
+      const page = await verifyFacebookPageLink(account.pageId!, igUserId, token);
       result = await graphPost(`/${page.id}/messages`, token, { recipient: { id: target.senderId }, message: { text }, messaging_type: 'RESPONSE' });
     }
   }

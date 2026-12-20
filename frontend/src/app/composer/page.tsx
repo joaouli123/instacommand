@@ -13,6 +13,7 @@ import {
   Check, CheckCircle2, XCircle, ChevronDown, ChevronLeft, ChevronRight, Mic, Plus, Eye, PencilLine, PlusCircle, Search, Loader2
 } from "lucide-react"
 import { SiInstagram, SiFacebook, SiThreads, SiTiktok, SiX, SiYoutube } from "@icons-pack/react-simple-icons"
+import { companyLabel, isFacebookOnlyCompany } from "@/lib/company"
 import twitterText from "twitter-text"
 import { RiMore2Line, RiMusic2Line, RiPauseFill, RiPlayFill } from "@remixicon/react"
 import { useDropzone } from "react-dropzone"
@@ -90,7 +91,8 @@ function formatAspectRatio(width: number, height: number) {
   return common?.[1] ?? `${ratio.toFixed(2).replace(".", ",")}:1`
 }
 
-type ConnectedAccount = { id: string; igUsername: string; pageName?: string | null; igProfilePicUrl?: string | null; isActive: boolean }
+// igUserId null / kind "facebook_page": a Facebook-only company (a Page without Instagram).
+type ConnectedAccount = { id: string; igUsername: string; igUserId?: string | null; kind?: "instagram" | "facebook_page"; pageName?: string | null; igProfilePicUrl?: string | null; isActive: boolean }
 type ThreadsAccount = { id: string; username: string; name?: string | null; isActive: boolean; workspaceAccountId?: string | null }
 type XAccount = { id: string; username: string; name?: string | null; workspaceAccountId?: string | null }
 type YouTubeAccount = { id: string; title: string; handle?: string | null; thumbnailUrl?: string | null; subscriberCount?: number | null; workspaceAccountId?: string | null }
@@ -211,9 +213,11 @@ export default function ComposerPage() {
         const nextThreads = (threadAccounts as ThreadsAccount[]).filter((account) => account.isActive)
         setAccounts(nextAccounts)
         setThreadsAccounts(nextThreads)
-        if (!requestedDraft) setPlatforms(nextAccounts.length ? ["INSTAGRAM"] : [])
         const storedAccountId = window.localStorage.getItem("instacommand_active_account")
-        if (nextAccounts.length) setAccountId(nextAccounts.find((account) => account.id === storedAccountId)?.id || nextAccounts[0].id)
+        const initialAccount = nextAccounts.find((account) => account.id === storedAccountId) || nextAccounts[0]
+        // A Facebook-only company starts on Facebook; Instagram is not available for it.
+        if (!requestedDraft) setPlatforms(initialAccount ? [isFacebookOnlyCompany(initialAccount) ? "FACEBOOK" : "INSTAGRAM"] : [])
+        if (initialAccount) setAccountId(initialAccount.id)
         if (draft) {
           if (!['DRAFT', 'FAILED'].includes(draft.status)) throw new Error(t('Cancele o agendamento antes de editar. Publicações concluídas não podem ser editadas aqui.'))
           if (!nextAccounts.some(a => a.id === draft.accountId)) throw new Error(t('A conta deste rascunho não está ativa.'))
@@ -264,10 +268,22 @@ export default function ComposerPage() {
     setXAccountId(current => keep(current, xAccounts))
     setYouTubeAccountId(current => keep(current, youtubeAccounts))
     setTikTokAccountId(current => keep(current, tiktokAccounts))
-    const available = (platform: string) => platform === "THREADS" ? threadsAccounts.length > 0 : platform === "X" ? xAccounts.length > 0 : platform === "YOUTUBE" ? youtubeAccounts.length > 0 : platform === "TIKTOK" ? tiktokAccounts.length > 0 : true
-    setPlatforms(current => current.every(available) ? current : current.filter(available))
+    // A Facebook-only company publishes to its Page: Instagram is swapped for Facebook.
+    const facebookOnly = isFacebookOnlyCompany(accounts.find((account) => account.id === accountId))
+    const available = (platform: string) => platform === "INSTAGRAM" ? !facebookOnly : platform === "THREADS" ? threadsAccounts.length > 0 : platform === "X" ? xAccounts.length > 0 : platform === "YOUTUBE" ? youtubeAccounts.length > 0 : platform === "TIKTOK" ? tiktokAccounts.length > 0 : true
+    setPlatforms(current => {
+      if (current.every(available)) return current
+      const kept = current.filter(available)
+      return facebookOnly && current.includes("INSTAGRAM") && !kept.includes("FACEBOOK") ? ["FACEBOOK", ...kept] : kept
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accountId, allThreadsAccounts, allXAccounts, allYouTubeAccounts, allTikTokAccounts, draftLoading])
+  }, [accountId, accounts, allThreadsAccounts, allXAccounts, allYouTubeAccounts, allTikTokAccounts, draftLoading])
+  // Keep the preview on a selected network (e.g. Facebook for a Facebook-only company).
+  useEffect(() => {
+    if (postType === "TEXT" || postType === "STORY" || !platforms.length || platforms.includes(previewPlatform)) return
+    setPreviewPlatform(platforms[0])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [platforms])
 
   useEffect(() => {
     const syncSelectedAccount = () => {
@@ -385,6 +401,7 @@ export default function ComposerPage() {
   const formatConflicts = incompatiblePlatforms(postType, platforms)
   const compatibilityProblems = publishProblems({ format: postType, platforms, media: mediaItems, youtubeFormat: youtubeSettings.format })
   const selectedAccount = accounts.find((account) => account.id === accountId)
+  const selectedIsFacebookOnly = isFacebookOnlyCompany(selectedAccount)
   const resolvedPreviewPlatform = postType === "TEXT" ? (previewPlatform === "X" || !platforms.includes("THREADS") ? "X" : "THREADS") : previewPlatform
   const selectedXAccount = xAccounts.find((account) => account.id === xAccountId)
   const selectedYouTubeAccount = youtubeAccounts.find((account) => account.id === youtubeAccountId)
@@ -398,7 +415,7 @@ export default function ComposerPage() {
     TEXT: t("Prévia clara do post de texto no Threads."),
   }[postType]
   const connectedPlatforms = [
-    ...(selectedAccount ? ["INSTAGRAM"] : []),
+    ...(selectedAccount && !selectedIsFacebookOnly ? ["INSTAGRAM"] : []),
     ...(selectedAccount?.pageName ? ["FACEBOOK"] : []),
     ...(threadsAccounts.length ? ["THREADS"] : []),
     ...(xAccounts.length ? ["X"] : []),
@@ -835,6 +852,10 @@ export default function ComposerPage() {
       toast.error(t("Stories só podem ser publicados pelo Instagram neste sistema."))
       return
     }
+    if (platforms.includes("INSTAGRAM") && selectedIsFacebookOnly) {
+      toast.error(t("Esta empresa é só uma Página do Facebook, sem Instagram vinculado. Desmarque o Instagram e publique no Facebook."))
+      return
+    }
     if (platforms.includes("FACEBOOK") && !selectedAccount?.pageName) {
       toast.error(t("A conta selecionada não tem uma Página do Facebook vinculada."))
       return
@@ -1018,7 +1039,7 @@ export default function ComposerPage() {
       <div className="grid min-h-[calc(100vh-14rem)] min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(390px,1fr)]">
       {/* Editor Panel */}
       <div className="min-w-0 flex-1 flex flex-col gap-6">
-        {draftId && <Card className="space-y-2 border-indigo-200 p-4"><p className="font-semibold">{t("Editando rascunho salvo")} · @{accounts.find(a => a.id === accountId)?.igUsername}</p><p className="text-xs text-slate-500">{t("Adicione as mídias antes de publicar ou agendar. Esta edição mantém a conta original.")}</p>{editorialBrief && <details><summary className="cursor-pointer text-sm font-semibold">{t("Briefing e Story do plano")}</summary><p className="mt-2 whitespace-pre-wrap text-sm">{editorialBrief.creativeBrief}</p><p className="mt-2 whitespace-pre-wrap text-sm">Story: {editorialBrief.storyIdea}</p></details>}<Button type="button" variant="outline" disabled={isSubmitting} onClick={saveDraftChanges}>{t("Salvar alterações do rascunho")}</Button><a href="/calendar" className="ml-3 text-sm text-indigo-700 underline">{t("Calendário")}</a></Card>}
+        {draftId && <Card className="space-y-2 border-indigo-200 p-4"><p className="font-semibold">{t("Editando rascunho salvo")} · {companyLabel(accounts.find(a => a.id === accountId))}</p><p className="text-xs text-slate-500">{t("Adicione as mídias antes de publicar ou agendar. Esta edição mantém a conta original.")}</p>{editorialBrief && <details><summary className="cursor-pointer text-sm font-semibold">{t("Briefing e Story do plano")}</summary><p className="mt-2 whitespace-pre-wrap text-sm">{editorialBrief.creativeBrief}</p><p className="mt-2 whitespace-pre-wrap text-sm">Story: {editorialBrief.storyIdea}</p></details>}<Button type="button" variant="outline" disabled={isSubmitting} onClick={saveDraftChanges}>{t("Salvar alterações do rascunho")}</Button><a href="/calendar" className="ml-3 text-sm text-indigo-700 underline">{t("Calendário")}</a></Card>}
         <Card className="p-5 md:p-7 border border-slate-200/80 bg-white rounded-2xl shadow-xs space-y-6">
           <div className="border-b border-slate-100 pb-4"><p className="page-eyebrow">{t("Etapa {step} de 4", { step })}</p><h3 className="mt-1 text-xl font-bold tracking-tight text-slate-900">{[t("Onde você quer publicar?"), t("Qual formato você deseja usar?"), t("Como você quer criar o conteúdo?"), t("Tudo pronto para publicar?")][step - 1]}</h3><p className="mt-1 text-sm text-slate-500">{[t("Selecione a rede social onde seu post será publicado."), t("Escolha o formato ideal para o seu conteúdo."), t("Escreva seu texto, adicione as mídias e personalize o post."), t("Revise os detalhes e escolha quando publicar.")][step - 1]}</p></div>
           {/* Post Type Selector */}
@@ -1110,12 +1131,12 @@ export default function ComposerPage() {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {connectedPlatforms.length > 1 && <button type="button" onClick={selectAllPlatforms} className="rounded-full border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50">{connectedPlatforms.every(platform => platforms.includes(platform)) ? t("Todas selecionadas") : t("Selecionar todas")}</button>}
-                <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700">{selectedAccount ? `@${selectedAccount.igUsername}` : t("Nenhuma conta do Instagram ativa")}</span>
+                <span className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700">{selectedAccount ? companyLabel(selectedAccount) : t("Nenhuma conta do Instagram ativa")}</span>
               </div>
             </div>
             <div className="grid grid-cols-1 gap-3">
               {[
-                { id: "INSTAGRAM", label: "Instagram", Icon: SiInstagram, handle: selectedAccount ? `@${selectedAccount.igUsername}` : "Nenhuma conta selecionada", help: selectedAccount ? "Conectado" : "Conecte uma conta em Contas", color: "instagram" },
+                { id: "INSTAGRAM", label: "Instagram", Icon: SiInstagram, handle: selectedIsFacebookOnly ? "Esta empresa não tem Instagram" : selectedAccount ? `@${selectedAccount.igUsername}` : "Nenhuma conta selecionada", help: selectedIsFacebookOnly ? "Só Facebook" : selectedAccount ? "Conectado" : "Conecte uma conta em Contas", color: "instagram" },
                 { id: "FACEBOOK", label: "Facebook", Icon: SiFacebook, handle: selectedAccount?.pageName || "Página do Facebook", help: selectedAccount?.pageName ? "Conectado" : "Não conectado", color: "facebook" },
                 { id: "THREADS", label: "Threads", Icon: SiThreads, handle: threadsAccounts[0] ? `@${threadsAccounts[0].username}` : "Conta do Threads", help: threadsAccounts.length ? "Conectado" : "Sem perfil nesta empresa", color: "threads" },
                 { id: "X", label: "X", Icon: SiX, handle: selectedXAccount ? `@${selectedXAccount.username}` : "Conta do X", help: xAccounts.length ? "Conectado · até 280 caracteres" : "Sem perfil nesta empresa", color: "x" },
@@ -1149,6 +1170,7 @@ export default function ComposerPage() {
               </select>
             )}
             {!selectedAccount && <a href="/accounts" className="inline-flex text-xs font-semibold text-indigo-600 hover:text-indigo-800">{t("Conectar Instagram em Contas →")}</a>}
+            {selectedIsFacebookOnly && <p className="text-xs leading-5 text-slate-600">{t("Esta empresa é só uma Página do Facebook, sem Instagram vinculado: as publicações vão para a Página. Para usar o Instagram, vincule um Instagram à Página na Meta e conecte de novo com o Facebook.")}</p>}
             {!threadsAccounts.length && <a href="/accounts" className="ml-4 inline-flex text-xs font-semibold text-indigo-600 hover:text-indigo-800">{t("Conectar conta do Threads →")}</a>}
             {!youtubeAccounts.length && <a href="/accounts" className="ml-4 inline-flex text-xs font-semibold text-indigo-600 hover:text-indigo-800">{t("Conectar canal do YouTube →")}</a>}
             {platforms.includes("TIKTOK") && tiktokAccounts.length > 1 && <select value={selectedTikTokAccount?.id || ""} onChange={(event) => setTikTokAccountId(event.target.value)} className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700" aria-label={t("Perfil do TikTok")}>{tiktokAccounts.map((account) => <option key={account.id} value={account.id}>TikTok · {account.displayName}</option>)}</select>}

@@ -1,3 +1,4 @@
+import { isFacebookOnly, requireInstagramUserId } from './account-kind';
 import { Prisma } from '@prisma/client';
 import { getPrisma } from '../../lib/prisma';
 import { assertSameWorkspace } from '../workspace-links';
@@ -26,6 +27,8 @@ const publishFailure = (error: unknown) => {
   return error instanceof Error ? error.message : 'falha desconhecida';
 };
 
+// Shown when a post targets Instagram on a Facebook-only company.
+const FACEBOOK_ONLY_PUBLISH_MESSAGE = 'Esta empresa é só uma Página do Facebook, sem Instagram vinculado. Desmarque o Instagram e publique no Facebook.';
 const prisma = getPrisma();
 
 // A queued job can outlive the connection that originally authorized it.
@@ -306,9 +309,9 @@ export const publishThreadsPost = async (post: any, token: string) => {
 };
 
 /** Publishes a FINISHED container and adds the optional first comment / comment lock. */
-const publishReadyInstagram = async (post: { accountId: string; userId: string; account: { igUserId: string } }, containerId: string, token: string, settings: InstagramAdvancedSettings | null) => {
+const publishReadyInstagram = async (post: { accountId: string; userId: string; account: { igUserId: string | null } }, containerId: string, token: string, settings: InstagramAdvancedSettings | null) => {
   await assertConnectedForPublish('instagram', post.accountId, post.userId);
-  const igMediaId = await publishContainer(post.account.igUserId, containerId, token);
+  const igMediaId = await publishContainer(requireInstagramUserId(post.account, FACEBOOK_ONLY_PUBLISH_MESSAGE), containerId, token);
   const advancedWarnings: string[] = [];
   if (settings?.firstComment?.trim()) {
     try {
@@ -391,7 +394,8 @@ export const publishPost = async (scheduledPostId: string, trigger?: { scheduled
   }
 
   try {
-    const platforms = post.platforms?.length ? post.platforms : ['INSTAGRAM'];
+    // A Facebook-only company (a Page without Instagram) defaults to its Page.
+    const platforms = post.platforms?.length ? post.platforms : [isFacebookOnly(post.account) ? 'FACEBOOK' : 'INSTAGRAM'];
     // A post scheduled before companies were separated must still go only to its own company's profiles.
     assertSameWorkspace(post.accountId, [
       { network: 'THREADS', account: platforms.includes('THREADS') ? post.threadsAccount : null },
@@ -406,6 +410,8 @@ export const publishPost = async (scheduledPostId: string, trigger?: { scheduled
 
     if (platforms.includes('INSTAGRAM')) {
       try {
+        // Checked before any token or network use.
+        const igUserId = requireInstagramUserId(post.account, FACEBOOK_ONLY_PUBLISH_MESSAGE);
         await assertConnectedForPublish('instagram', post.accountId, post.userId);
         const token = await getDecryptedToken(post.accountId);
         // Re-validate stored options against the current media type so a
@@ -422,8 +428,8 @@ export const publishPost = async (scheduledPostId: string, trigger?: { scheduled
             throw new Error('A Meta ainda não liberou o controle de comentários para este sistema. O administrador precisa pedir aprovação e reconectar a conta. Nenhum post foi enviado ao Instagram.');
           }
         }
-        await assertInstagramQuota(post.account.igUserId, token);
-        const containerId = await createMediaContainer(post.account.igUserId, token, post.mediaType, post.mediaUrls, post.caption || undefined, {
+        await assertInstagramQuota(igUserId, token);
+        const containerId = await createMediaContainer(igUserId, token, post.mediaType, post.mediaUrls, post.caption || undefined, {
           isAiGenerated: post.isAiGenerated,
           audioId: post.instagramAudioId,
           audioVolume: post.instagramAudioVolume,
@@ -554,7 +560,7 @@ const failPost = async (post: { id: string; userId: string }, error: any) => {
 
 type CheckState = 'ready' | 'processing' | { error: string };
 type PendingPost = { id: string; userId: string; accountId: string; caption: string | null; mediaUrls: string[]; mediaType: any; advancedSettings: unknown;
-  account: { igUserId: string }; threadsAccount: { id: string; threadsUserId: string } | null; xAccount: { id: string; username: string } | null };
+  account: { igUserId: string | null }; threadsAccount: { id: string; threadsUserId: string } | null; xAccount: { id: string; username: string } | null };
 
 /** Per network: one status call, and the publication of media that is ready. */
 const PENDING_CHECKS: Record<PendingNetworkId, { usageBound: boolean; state: (post: PendingPost, id: string) => Promise<CheckState>; publish: (post: PendingPost, id: string) => Promise<Record<string, unknown>> }> = {

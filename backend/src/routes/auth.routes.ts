@@ -195,6 +195,10 @@ router.get('/facebook', async (req: any, res, next) => {
 });
 
 // Meta callback: the signed state decides which user receives the connection.
+// Instagram companies are keyed by Instagram id; Facebook-only companies (a
+// Page without Instagram, igUserId null) by their Page id.
+const companyKey = (account: { igUserId: string | null; pageId: string }) => account.igUserId ?? `page:${account.pageId}`;
+
 router.get('/facebook/callback', async (req, res) => {
   const state = await getOAuthState(req.query.state, 'meta');
   if (!state) return res.redirect(`${loginUrl('/accounts')}&reason=oauth_state`);
@@ -216,27 +220,43 @@ router.get('/facebook/callback', async (req, res) => {
     const previouslyActive = new Set((await prisma.instagramAccount.findMany({
       // An Instagram Login connection upgraded to Facebook Login counts as new.
       where: { userId: user.id, isActive: true, authProvider: 'facebook' },
-      select: { igUserId: true },
-    })).map((account) => account.igUserId));
-    const accounts = await handleOAuthCallback(code, user.id);
+      select: { igUserId: true, pageId: true },
+    })).map(companyKey));
+    const { accounts, skippedPages } = await handleOAuthCallback(code, user.id);
+    // Page names stay server-side (never in the redirect URL); the accounts
+    // page reads them through an authenticated endpoint for one hour.
+    try {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          lastMetaSkippedPages: skippedPages.map((page) => ({ id: page.id, name: page.name, reason: page.reason })),
+          lastMetaSkippedPagesAt: new Date(),
+        },
+      });
+    } catch {
+      console.warn('Meta skipped Pages could not be stored');
+    }
+    const skippedCount = skippedPages.length;
+    const skippedQuery = skippedCount > 0 ? `&skipped_pages=${skippedCount}` : '';
     // Import profile, posts and metrics now instead of waiting for the
     // scheduled collector; the redirect does not wait for it.
     syncAccountsInBackground(accounts.filter((account: any) => account.isActive).map((account: any) => account.id));
     const oauthSession = createOAuthSessionHandoff(user.id, state.binding);
     const pending = accounts.some((account: any) => account.selectionPending);
-    const arrivedNew = accounts.some((account: any) => account.isActive && !previouslyActive.has(account.igUserId));
+    const arrivedNew = accounts.some((account: any) => account.isActive && !previouslyActive.has(companyKey(account)));
     const frontend = env.FRONTEND_URL.replace(/\/$/, '');
+    const session = `oauth_session=${encodeURIComponent(oauthSession)}`;
     const destination = accounts.length === 0
-      ? `${frontend}/accounts?connected=0&reason=no_professional_instagram&oauth_session=${encodeURIComponent(oauthSession)}`
+      ? `${frontend}/accounts?connected=0&reason=${skippedCount > 0 ? 'pages_not_added' : 'no_professional_instagram'}${skippedQuery}&${session}`
       : pending
-        ? `${frontend}/accounts?connected=pending&oauth_session=${encodeURIComponent(oauthSession)}`
+        ? `${frontend}/accounts?connected=pending${skippedQuery}&${session}`
         : arrivedNew
-          ? `${frontend}/accounts?connected=1&oauth_session=${encodeURIComponent(oauthSession)}`
+          ? `${frontend}/accounts?connected=1${skippedQuery}&${session}`
           // Only already-connected profiles came back. Their tokens and
           // permissions were renewed, so this is still a success (open tabs must
           // refresh); the reason tells the user nothing new was found, which is
           // typical of an Instagram account without a Facebook Page.
-          : `${frontend}/accounts?connected=1&reason=no_new_instagram&oauth_session=${encodeURIComponent(oauthSession)}`;
+          : `${frontend}/accounts?connected=1&reason=no_new_instagram${skippedQuery}&${session}`;
     return res.redirect(destination);
   } catch (error) {
     console.error('Meta OAuth callback failed'); // provider errors may contain credentials
@@ -300,10 +320,14 @@ router.get('/instagram/callback', async (req, res) => {
     // created: new or reactivated profile. keptFacebookConnection: the profile
     // is already active through Facebook Login, so nothing new was connected.
     // Otherwise an active Instagram Login connection had its token renewed.
+    // Re-authorizing the same active Instagram Login account (instagram.com
+    // reused the logged-in session) adds nothing: say so distinctly.
     const outcome = result.created
       ? 'connected=1'
-      : result.keptFacebookConnection ? 'connected=1&reason=no_new_instagram' : 'connected=1&reason=instagram_reconnected';
-    return res.redirect(`${accountsUrl}?${outcome}&provider=instagram&oauth_session=${encodeURIComponent(oauthSession)}`);
+      : result.keptFacebookConnection ? 'connected=1&reason=no_new_instagram' : 'connected=1&reason=instagram_same_account';
+    // The username is a public handle, safe to show in the redirect.
+    const username = result.account?.igUsername ? `&username=${encodeURIComponent(result.account.igUsername)}` : '';
+    return res.redirect(`${accountsUrl}?${outcome}&provider=instagram${username}&oauth_session=${encodeURIComponent(oauthSession)}`);
   } catch (error) {
     console.error('Instagram Login callback failed'); // provider errors may contain credentials
     const reason = error instanceof Error && error.message === 'META_ACCOUNT_WORKSPACE_CONFLICT'

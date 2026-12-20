@@ -1,3 +1,4 @@
+import { requireInstagramUserId } from './instagram/account-kind';
 import { getPrisma } from '../lib/prisma';
 
 import { graphGet } from '../utils/instagram-api';
@@ -75,7 +76,8 @@ export const hashtagLookupError = (error: unknown, tag: string): AppError => {
 const loadAccount = async (accountId: string) => {
   const account = await prisma.instagramAccount.findUnique({ where: { id: accountId } });
   if (!account) throw new NotFoundError('Conta não encontrada.');
-  return account;
+  // Hashtag search runs as the company's Instagram; a Facebook-only company has none.
+  return { ...account, igUserId: requireInstagramUserId(account, 'A busca de hashtags precisa de uma empresa com Instagram. Esta empresa é só uma Página do Facebook.') };
 };
 
 const resolveHashtagId = async (tag: string, igUserId: string, token: string) => {

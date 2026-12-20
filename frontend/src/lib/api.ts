@@ -69,6 +69,8 @@ export const api = {
   getAccounts: () => fetchApi('/accounts'),
   syncAccount: (id: string) => fetchApi(`/accounts/${id}/sync`, { method: 'POST' }),
   getPendingAccounts: () => fetchApi('/accounts/pending'),
+  // Facebook Pages the last Meta authorization returned without a linked Instagram (last hour only).
+  getMetaSkippedPages: () => fetchApi('/accounts/meta-skipped-pages') as Promise<{ pages: Array<{ id: string; name: string; reason: string }>; authorizedAt: string | null }>,
   selectAccounts: (accountIds: string[]) => fetchApi('/accounts/select', { method: 'POST', body: JSON.stringify({ accountIds }) }),
   getThreadsAccounts: () => fetchApi('/accounts/threads'),
   getThreadsOAuthStatus: () => fetchApi('/settings/threads'),

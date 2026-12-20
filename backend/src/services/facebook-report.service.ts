@@ -143,7 +143,7 @@ export async function getFacebookReport(userId: string, accountId: string, days:
   }]));
   const history = await pageHistory(page.id, token, insightSince, insightUntil);
   if (Object.values(history).some(points => !points.length)) issues.push('Algumas séries de audiência não foram fornecidas para esta Página. Os gráficos preservam as métricas disponíveis sem preencher lacunas com zero.');
-  return { network: 'FACEBOOK', account: { id: account.id, instagram: account.igUsername }, page,
+  return { network: 'FACEBOOK', account: { id: account.id, instagram: account.igUserId === null ? null : account.igUsername, kind: account.igUserId === null ? 'facebook_page' : 'instagram' }, page,
     period: { days, since: new Date(since * 1000).toISOString(), until: new Date(until * 1000).toISOString() },
     collectedAt: new Date().toISOString(), followers: count(profile.followers_count), pageLikes: count(profile.fan_count),
     posts, totals, insights: { mediaViews, mediaViewsAvailable: mediaViews !== null, daily: mediaViewsDaily,

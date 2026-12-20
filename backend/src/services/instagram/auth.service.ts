@@ -1,3 +1,4 @@
+import { accountKind } from './account-kind';
 import { getPrisma } from '../../lib/prisma';
 import { env } from '../../config/env';
 import { graphGet, graphGetAll } from '../../utils/instagram-api';
@@ -240,7 +241,21 @@ export const getOAuthUrl = async (userId: string, state?: string) => {
   return `https://${env.FB_OAUTH_HOST}/${env.META_GRAPH_API_VERSION}/dialog/oauth?${params.toString()}`;
 };
 
-export const handleOAuthCallback = async (code: string, userId: string) => {
+// no_page_token: a Page without an Instagram whose own Page access token Meta
+// did not return, so it cannot be saved as a Facebook-only company.
+// no_instagram is kept for stored lists from before Facebook-only companies.
+export type MetaSkippedPageReason = 'no_instagram' | 'no_page_token' | 'instagram_unreadable' | 'graph_error';
+export type MetaSkippedPage = { id: string; name: string; reason: MetaSkippedPageReason };
+export type MetaOAuthCallbackResult = {
+  accounts: any[];
+  // Pages (or portfolio assets) the authorization returned that did not
+  // produce an Instagram account, so the UI can say why instead of silently
+  // dropping them.
+  skippedPages: MetaSkippedPage[];
+  ownershipConflicts: number;
+};
+
+export const handleOAuthCallback = async (code: string, userId: string): Promise<MetaOAuthCallbackResult> => {
   const credentials = await getMetaCredentials(userId);
 
   // Exchange code for short-lived token
@@ -279,6 +294,7 @@ export const handleOAuthCallback = async (code: string, userId: string) => {
   ).catch(error => { pageFailure = error; return []; });
 
   const connectedAccounts: any[] = [];
+  const skippedPages: MetaSkippedPage[] = [];
   let ownershipConflicts = 0;
 
   // Business Login can return the Instagram asset directly from the
@@ -418,11 +434,6 @@ export const handleOAuthCallback = async (code: string, userId: string) => {
     console.warn('Meta portfolio discovery skipped:', error instanceof Error ? error.message : 'unknown error');
   }
 
-  console.info('Meta OAuth assets discovered:', {
-    pages: pages.length,
-    portfolioInstagramAccounts: businessInstagramAccounts.length,
-  });
-
   const saveInstagramAccount = async (
     igId: string,
     profileData: any,
@@ -440,6 +451,58 @@ export const handleOAuthCallback = async (code: string, userId: string) => {
       // the accounts returned by the same Meta authorization.
       ownershipConflicts += 1;
       return;
+    }
+
+    // The Page was saved earlier as a Facebook-only company and now has an
+    // Instagram: upgrade that same row (keeping its posts and links) instead
+    // of creating a second company for the same Page.
+    const facebookOnly = page?.id
+      ? await prisma.instagramAccount.findFirst({
+          where: { userId, pageId: page.id, igUserId: null },
+          select: { id: true, isActive: true },
+        })
+      : null;
+    if (facebookOnly && page) {
+      if (!existingAccount) {
+        const needsSelection = facebookOnly.isActive === false;
+        let upgraded;
+        try {
+          upgraded = await prisma.instagramAccount.update({
+            where: { id: facebookOnly.id, userId },
+            data: {
+              igUserId: igId,
+              igUsername: profileData.username,
+              igName: profileData.name,
+              igProfilePicUrl: profileData.profile_picture_url,
+              igBio: profileData.biography,
+              igFollowersCount: profileData.followers_count,
+              igFollowsCount: profileData.follows_count,
+              igMediaCount: profileData.media_count,
+              pageId: page.id,
+              pageName: page.name || null,
+              pageAccessToken: encryptedToken,
+              authProvider: 'facebook',
+              grantedScopes: null,
+              tokenExpiresAt: null,
+              isActive: !needsSelection,
+              selectionPending: needsSelection,
+            },
+          });
+        } catch (error) {
+          if (!isUniqueViolation(error)) throw error;
+          ownershipConflicts += 1;
+          return;
+        }
+        connectedAccounts.push(upgraded);
+        return;
+      }
+      // This user already has the Instagram as its own company (for example
+      // through Instagram Login): that row receives the Page below, and the
+      // Facebook-only duplicate of the same Page is retired.
+      await prisma.instagramAccount.update({
+        where: { id: facebookOnly.id, userId },
+        data: { isActive: false, selectionPending: false },
+      });
     }
 
     // Meta can return previously shared assets as well as the current selection.
@@ -498,11 +561,66 @@ export const handleOAuthCallback = async (code: string, userId: string) => {
     connectedAccounts.push(account);
   };
 
+  // A Facebook Page without a linked Instagram becomes a Facebook-only company
+  // (igUserId null). Only the Page's own access token is stored: a user token
+  // would let the row act beyond this Page.
+  const saveFacebookOnlyPage = async (page: { id: string; name?: string }, pageAccessToken: string) => {
+    const conflicting = await prisma.instagramAccount.findFirst({
+      where: { pageId: page.id, igUserId: null, userId: { not: userId } },
+      select: { id: true },
+    });
+    if (conflicting) {
+      // Never move another customer's Facebook-only company implicitly.
+      ownershipConflicts += 1;
+      return;
+    }
+    // The Page already belongs to one of this user's Instagram companies (the
+    // Instagram was unlinked in Meta since): do not create a duplicate company.
+    const instagramCompany = await prisma.instagramAccount.findFirst({
+      where: { userId, pageId: page.id, igUserId: { not: null } },
+      select: { id: true },
+    });
+    if (instagramCompany) return;
+
+    const pageName = page.name || page.id;
+    const encryptedToken = encrypt(pageAccessToken);
+    const existing = await prisma.instagramAccount.findFirst({
+      where: { userId, pageId: page.id, igUserId: null },
+      select: { id: true, isActive: true },
+    });
+    // Same rule as Instagram rows: a company the owner disconnected needs an
+    // explicit in-app choice before it becomes active again.
+    const needsSelection = existing?.isActive === false;
+    const data = {
+      igUsername: pageName,
+      pageId: page.id,
+      pageName,
+      pageAccessToken: encryptedToken,
+      authProvider: 'facebook',
+      grantedScopes: null,
+      tokenExpiresAt: null,
+    };
+    const account = existing
+      ? await prisma.instagramAccount.update({
+          where: { id: existing.id, userId },
+          data: { ...data, isActive: !needsSelection, selectionPending: needsSelection },
+        })
+      : await prisma.instagramAccount.create({
+          data: { ...data, igUserId: null, userId, isActive: true, selectionPending: false },
+        });
+    connectedAccounts.push(account);
+  };
+
   const pagesById = new Map<string, { id: string; name?: string; access_token?: string }>();
   for (const page of [...pages, ...businessPages]) {
     const previous = pagesById.get(page.id);
     if (!previous || (!previous.access_token && page.access_token)) pagesById.set(page.id, page);
   }
+
+  console.info('Meta OAuth assets discovered:', {
+    pages: pagesById.size,
+    portfolioInstagramAccounts: businessInstagramAccounts.length,
+  });
 
   for (const discoveredPage of pagesById.values()) {
     let page = discoveredPage;
@@ -521,20 +639,54 @@ export const handleOAuthCallback = async (code: string, userId: string) => {
     }
     
     // Get linked Instagram Business Account
-    const igData = await graphGet(`/${page.id}`, pageToken, {
-      fields: 'instagram_business_account',
-    }).catch(error => { pageFailure = error; return null; });
+    const pageName = page.name || page.id;
+    let igData: any;
+    try {
+      igData = await graphGet(`/${page.id}`, pageToken, { fields: 'instagram_business_account' });
+    } catch (error) {
+      pageFailure = error;
+      skippedPages.push({ id: page.id, name: pageName, reason: 'graph_error' });
+      continue;
+    }
 
     if (igData?.instagram_business_account) {
       const igId = igData.instagram_business_account.id;
-      
+
       // Get IG account details
-      const profileData = await graphGet(`/${igId}`, pageToken, {
-        fields: 'username,name,profile_picture_url,biography,followers_count,follows_count,media_count',
-      }).catch(error => { pageFailure = error; return null; });
-      if (!profileData?.username) continue;
+      const profileFields = 'username,name,profile_picture_url,biography,followers_count,follows_count,media_count';
+      let profileData: any;
+      try {
+        profileData = await graphGet(`/${igId}`, pageToken, { fields: profileFields });
+      } catch (error) {
+        // Business Login can link the Page while granting the Instagram asset
+        // only to the user token; retry with it before skipping the Page.
+        profileData = pageToken !== userToken
+          ? await graphGet(`/${igId}`, userToken, { fields: profileFields }).catch(() => null)
+          : null;
+        if (!profileData) {
+          console.warn('Meta linked Instagram unreadable:', {
+            page: pageName,
+            message: error instanceof Error ? error.message : 'unknown error',
+          });
+          pageFailure = error;
+          skippedPages.push({ id: page.id, name: pageName, reason: 'graph_error' });
+          continue;
+        }
+      }
+      if (!profileData?.username) {
+        skippedPages.push({ id: page.id, name: pageName, reason: 'instagram_unreadable' });
+        continue;
+      }
 
       await saveInstagramAccount(igId, profileData, page, pageToken);
+    } else if (page.access_token) {
+      // A Page without a linked Instagram professional account becomes a
+      // Facebook-only company (an Instagram without a Page uses Instagram
+      // Login instead).
+      await saveFacebookOnlyPage(page, page.access_token);
+    } else {
+      // Without its own Page token the Page cannot be managed safely.
+      skippedPages.push({ id: page.id, name: pageName, reason: 'no_page_token' });
     }
   }
 
@@ -542,11 +694,20 @@ export const handleOAuthCallback = async (code: string, userId: string) => {
   for (const portfolioAccount of businessInstagramAccounts) {
     if (connectedInstagramIds.has(portfolioAccount.id)) continue;
 
+    // One unreadable portfolio asset must not abort the whole callback.
     const profileData = portfolioAccount.username
       ? portfolioAccount
       : await graphGet(`/${portfolioAccount.id}`, userToken, {
           fields: 'username,name,profile_picture_url,biography,followers_count,follows_count,media_count',
-        });
+        }).catch(() => null);
+    if (!profileData?.username) {
+      skippedPages.push({
+        id: portfolioAccount.id,
+        name: portfolioAccount.name || portfolioAccount.id,
+        reason: profileData ? 'instagram_unreadable' : 'graph_error',
+      });
+      continue;
+    }
 
     // Portfolio access proves access to the Instagram asset, not a Facebook
     // Page relationship. Preserve discovery without guessing a publishing
@@ -560,12 +721,26 @@ export const handleOAuthCallback = async (code: string, userId: string) => {
     // Distinguish an ownership conflict from a missing professional profile.
     throw new Error('META_ACCOUNT_WORKSPACE_CONFLICT');
   }
-  if (!connectedAccounts.length && pageFailure) throw pageFailure;
-  return connectedAccounts;
+  console.info('Meta OAuth result:', {
+    connected: connectedAccounts.length,
+    skipped: skippedPages.length,
+    ownershipConflicts,
+    skippedPages: skippedPages.map((skipped) => `${skipped.name} (${skipped.reason})`),
+  });
+
+  // Only a Graph failure with nothing else to report is an error; Pages that
+  // simply have no Instagram are a valid (reportable) result.
+  if (!connectedAccounts.length && pageFailure && !skippedPages.some((skipped) => skipped.reason !== 'graph_error')) throw pageFailure;
+  return { accounts: connectedAccounts, skippedPages, ownershipConflicts };
 };
 
+// kind tells Instagram companies from Facebook-only companies (a Page
+// without a linked Instagram, igUserId null).
+const withKind = <T extends { igUserId: string | null }>(accounts: T[]) =>
+  accounts.map((account) => ({ ...account, kind: accountKind(account) }));
+
 export const getConnectedAccounts = async (userId: string) => {
-  return prisma.instagramAccount.findMany({
+  return withKind(await prisma.instagramAccount.findMany({
     where: { userId, isActive: true },
     select: {
       id: true,
@@ -583,11 +758,11 @@ export const getConnectedAccounts = async (userId: string) => {
       connectedAt: true,
       lastSyncAt: true,
     },
-  });
+  }));
 };
 
 export const getPendingConnectedAccounts = async (userId: string) => {
-  return prisma.instagramAccount.findMany({
+  return withKind(await prisma.instagramAccount.findMany({
     where: { userId, selectionPending: true },
     orderBy: { connectedAt: 'asc' },
     select: {
@@ -605,7 +780,7 @@ export const getPendingConnectedAccounts = async (userId: string) => {
       isActive: true,
       connectedAt: true,
     },
-  });
+  }));
 };
 
 export const selectConnectedAccounts = async (userId: string, accountIds: string[]) => {
@@ -795,7 +970,7 @@ const instagramScopes = () => (env.INSTAGRAM_OAUTH_SCOPES || '')
   .map((scope) => scope.trim())
   .filter(Boolean);
 
-export const getInstagramLoginOAuthUrl = async (userId: string, state?: string) => {
+export const getInstagramLoginOAuthUrl = async (userId: string, state?: string, options: { forceReauth?: boolean } = {}) => {
   const credentials = await getInstagramLoginCredentials(userId);
   if (!credentials.appId || !credentials.appSecret) {
     throw new AppError('INSTAGRAM_OAUTH_NOT_CONFIGURED', 503);
@@ -805,6 +980,9 @@ export const getInstagramLoginOAuthUrl = async (userId: string, state?: string) 
     redirect_uri: env.INSTAGRAM_REDIRECT_URI,
     response_type: 'code',
     scope: instagramScopes().join(','),
+    // instagram.com otherwise silently reuses the logged-in account, so a
+    // second "Entrar com Instagram" could never add a different profile.
+    ...(options.forceReauth === false ? {} : { force_reauth: 'true' }),
     ...(state ? { state } : {}),
   });
   return `https://www.instagram.com/oauth/authorize?${params.toString()}`;

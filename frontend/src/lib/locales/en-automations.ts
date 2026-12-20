@@ -276,4 +276,7 @@ export const EN_AUTOMATIONS: Record<string, string> = {
 
   // History
   "Nada por aqui ainda. Cada comentário ou mensagem tratado pelas automações aparece nesta lista.": "Nothing here yet. Every comment or message handled by automations appears in this list.",
+  // Facebook-only companies
+  "Ela não tem Instagram vinculado. Configure as automações da Página na opção Facebook.": "It has no linked Instagram. Set up the Page's automations under Facebook.",
+  "Abrir automações do Facebook": "Open Facebook automations",
 }

@@ -1,5 +1,6 @@
 "use client"
 
+import { companyLabel, isFacebookOnlyCompany } from "@/lib/company"
 import { FormEvent, useState, type ReactNode } from "react"
 import { ResearchNetworkTabs, UnavailableNetwork, useResearchNetwork } from "@/components/research/ResearchNetworkTabs"
 import { YouTubeTrends } from "@/components/research/YouTubeTrends"
@@ -82,6 +83,13 @@ function InstagramTrends({ tabs }: { tabs: ReactNode }) {
   const submit = (event: FormEvent) => { event.preventDefault(); void track(newTag) }
 
   if (!accountLoading && !activeAccount) return <Card className="mx-auto max-w-xl p-10 text-center"><Hash className="mx-auto mb-3 text-indigo-600" size={28} /><h2 className="text-xl font-bold text-slate-900">Conecte uma conta para ver o que está em alta</h2><p className="mt-2 text-sm text-slate-500">A busca de hashtags da Meta só funciona a partir de um perfil profissional conectado.</p></Card>
+
+  // Hashtag search runs as the company's own Instagram; a Facebook-only company has none.
+  if (isFacebookOnlyCompany(activeAccount)) return <div className="space-y-6 animate-fade-in">
+    <PageHeader eyebrow="Radar de conteúdo" title="Em alta no seu nicho" description="Os posts que mais estão performando nas hashtags que você acompanha e nos seus concorrentes, para usar como referência." />
+    {tabs}
+    <Card className="mx-auto max-w-xl p-8 text-center"><h2 className="text-lg font-bold text-slate-900">Esta empresa é só uma Página do Facebook</h2><p className="mt-2 text-sm text-slate-500">O radar de hashtags usa o Instagram da própria empresa, e {companyLabel(activeAccount)} não tem Instagram vinculado. Escolha outra rede acima ou outra empresa no topo.</p></Card>
+  </div>
 
   const failed = feed?.sources.filter((source) => source.status === "error") ?? []
   const contentAccessBlocked = [tagError, ...failed.map((source) => source.error)].some((message) => !!message && /public content access/i.test(message))

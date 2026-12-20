@@ -11,10 +11,11 @@ import { Card } from "@/components/ui/card"
 import { AvatarImage } from "@/components/ui/avatar-image"
 import { fetchApi } from "@/lib/api"
 import { reportFormat } from "@/lib/report-chart"
+import { companyLabel, isFacebookOnlyCompany } from "@/lib/company"
 
 type Metric = { key: string; label: string; value: number | null; previous?: number | null; format?: "number" | "percent" | "minutes" }
 type NetworkSummary = { network: string; accountId?: string; name: string; handle?: string | null; avatarUrl?: string | null; status: "ok" | "error"; error?: string; audience: number | null; audienceLabel: string; metrics: Metric[]; notice?: string | null }
-type Summary = { company: { id: string; igUsername: string }; days: number; networks: NetworkSummary[]; missing: string[] }
+type Summary = { company: { id: string; igUsername: string; pageName?: string | null; kind?: "instagram" | "facebook_page" }; days: number; networks: NetworkSummary[]; missing: string[] }
 
 const NETWORKS: Record<string, { label: string; Icon: typeof SiInstagram; bg: string; tab: string }> = {
   INSTAGRAM: { label: "Instagram", Icon: SiInstagram, bg: "bg-gradient-to-br from-fuchsia-600 via-pink-500 to-amber-400", tab: "instagram" },
@@ -47,7 +48,7 @@ export function CompanyNetworks({ accountId }: { accountId: string }) {
   const summary = query.data
   return <Card className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs md:p-6" aria-labelledby="company-networks-title">
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <div><h3 id="company-networks-title" className="section-title">Todas as redes da empresa</h3><p className="text-xs font-medium text-slate-500">Somente os perfis de {summary ? `@${summary.company.igUsername}` : "da empresa selecionada"} · comparado ao período anterior</p></div>
+      <div><h3 id="company-networks-title" className="section-title">Todas as redes da empresa</h3><p className="text-xs font-medium text-slate-500">Somente os perfis de {summary ? companyLabel(summary.company) : "da empresa selecionada"} · comparado ao período anterior</p>{summary && isFacebookOnlyCompany(summary.company) && <p className="mt-1 text-xs font-medium text-[#1877F2]">Empresa só Facebook: esta Página não tem Instagram vinculado.</p>}</div>
       <select aria-label="Período das redes" value={days} onChange={(event) => setDays(Number(event.target.value))} className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-sm">{[7, 30, 90].map((d) => <option key={d} value={d}>Últimos {d} dias</option>)}</select>
     </div>
     {query.isLoading ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" role="status" aria-label="Carregando redes">{[0, 1, 2].map((i) => <div key={i} className="h-44 animate-pulse rounded-xl border border-slate-200 bg-slate-50" />)}</div>

@@ -1,5 +1,6 @@
 "use client"
 
+import { companyLabel, isFacebookOnlyCompany } from "@/lib/company"
 import { FormEvent, useMemo, useState, type ReactNode } from "react"
 import { ResearchNetworkTabs, UnavailableNetwork, useResearchNetwork } from "@/components/research/ResearchNetworkTabs"
 import { YouTubeCompetitors } from "@/components/research/YouTubeCompetitors"
@@ -176,6 +177,13 @@ function InstagramCompetitors({ tabs }: { tabs: ReactNode }) {
 export default function CompetitorsPage() {
   const [network, setNetwork] = useResearchNetwork()
   const tabs = <ResearchNetworkTabs kind="competitors" value={network} onChange={setNetwork} />
+  // Instagram competitors are looked up as the company's own Instagram.
+  const { activeAccount } = useActiveAccount()
+  if (network === "INSTAGRAM" && isFacebookOnlyCompany(activeAccount)) return <div className="space-y-6 animate-fade-in">
+    <PageHeader eyebrow="Inteligência competitiva" title="Análise de concorrentes" description="Compare a empresa selecionada no topo com outros perfis e canais públicos do nicho." />
+    {tabs}
+    <Card className="mx-auto max-w-xl p-8 text-center"><h2 className="text-lg font-bold text-slate-900">Esta empresa é só uma Página do Facebook</h2><p className="mt-2 text-sm text-slate-500">A análise de concorrentes do Instagram usa o Instagram da própria empresa, e {companyLabel(activeAccount)} não tem Instagram vinculado. Escolha outra rede acima ou outra empresa no topo.</p></Card>
+  </div>
   if (network === "INSTAGRAM") return <InstagramCompetitors tabs={tabs} />
   return <div className="space-y-6 animate-fade-in">
     <PageHeader eyebrow="Inteligência competitiva" title="Análise de concorrentes" description="Compare a empresa selecionada no topo com outros perfis e canais públicos do nicho." />

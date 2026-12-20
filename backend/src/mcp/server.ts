@@ -13,7 +13,7 @@ export const MCP_SERVER_VERSION = '1.0.0';
 export const MCP_INSTRUCTIONS = `Você está conectado ao UX Code Social, plataforma de gestão de Instagram, Facebook (Página vinculada a cada conta do Instagram), Threads, X e YouTube.
 
 Fluxo recomendado:
-1. Comece com get_workspace_overview: ele traz os IDs das contas, as permissões deste token e o fuso padrão (${DEFAULT_TIMEZONE}). Cada conta do Instagram é uma empresa; os perfis do Threads, do X e do YouTube pertencem a uma empresa (companyAccountId em list_accounts). Trabalhe sempre com uma empresa por vez e nunca use num post ou relatório o perfil de outra empresa.
+1. Comece com get_workspace_overview: ele traz os IDs das contas, as permissões deste token e o fuso padrão (${DEFAULT_TIMEZONE}). Cada conta do Instagram é uma empresa; uma Página do Facebook sem Instagram também vira uma empresa "só Facebook" (kind "facebook_page", instagram null), que publica e tem relatório só no Facebook; os perfis do Threads, do X e do YouTube pertencem a uma empresa (companyAccountId em list_accounts). Trabalhe sempre com uma empresa por vez e nunca use num post ou relatório o perfil de outra empresa.
 2. Mídias geradas ou anexadas no chat do ChatGPT: envie com import_chat_files (nunca converta imagem para base64). Arquivo local (Codex, terminal): create_media_upload_link e o curl retornado (se o sandbox bloquear a rede, peça permissão para esse curl), depois get_uploaded_media. upload_media_base64 só para arquivos minúsculos quando nada mais funcionar. Para URL pública direta use mediaUrls. Só peça envio manual pelo link se não tiver acesso ao arquivo. Preserve a ordem e nunca invente URLs ou substitua por outras imagens.
 3. Crie como rascunho (create_post com status DRAFT). Mostre ao usuário as redes, o formato, a legenda final (captionAsPublished), as mídias e a data/hora, e só então agende (schedule_post) ou publique (publish_post_now com confirm=true) depois da confirmação explícita dele.
 4. Datas sempre em ISO 8601 com fuso explícito, ex.: 2026-10-10T18:30:00-03:00.
@@ -21,7 +21,7 @@ Fluxo recomendado:
 
 Segurança:
 - Publicar, agendar, excluir, responder ou excluir comentários, enviar mensagens, ativar automações e desconectar contas exigem confirmação explícita do usuário na conversa.
-- Conectar contas exige que o usuário abra no navegador o link gerado por start_account_connection. Para Instagram: provider "facebook" (padrão) traz contas ligadas a uma Página do Facebook; provider "instagram" (Login do Instagram) conecta perfil profissional sem Página.
+- Conectar contas exige que o usuário abra no navegador o link gerado por start_account_connection. Para Instagram: provider "facebook" (padrão) traz contas ligadas a uma Página do Facebook; provider "instagram" (Login do Instagram) conecta perfil profissional sem Página. Cada link do Login do Instagram conecta UMA conta: para adicionar outra, gere outro link e peça para entrar com a outra conta. Páginas do Facebook escolhidas sem Instagram vinculado entram como empresas só Facebook; só as Páginas que a Meta não liberou (sem token da Página ou com erro) são puladas (skipped_pages) e listadas na tela Contas.
 - Se uma publicação falhar ou expirar, consulte get_post antes de tentar de novo: nunca repita uma operação de resultado incerto.
 - Os erros trazem a mensagem do servidor; explique-a ao usuário em vez de contornar a validação.`;
 

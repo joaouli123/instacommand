@@ -20,7 +20,7 @@ export const EN_ACCOUNTS: Record<string, string> = {
   // OAuth return
   "Conta conectada. Importando publicações e métricas…": "Account connected. Importing posts and insights…",
   "A Meta encontrou contas profissionais. Escolha quais deseja vincular.": "Meta found professional accounts. Choose which ones to link.",
-  "Nenhuma conta Instagram elegível foi importada. Verifique na Meta o vínculo com a Página e o acesso concedido ao aplicativo.": "No eligible Instagram account was imported. In Meta, check that the account is linked to a Facebook Page and that access was granted to the app.",
+  "Nenhuma conta Instagram elegível foi importada. Verifique na Meta o vínculo com a Página e o acesso concedido ao aplicativo. Se o seu Instagram profissional não tem Página do Facebook, use “Entrar com Instagram”.": "No eligible Instagram account was imported. In Meta, check that the account is linked to a Facebook Page and that access was granted to the app. If your professional Instagram account has no Facebook Page, use “Log in with Instagram”.",
   "A conta autorizada já está vinculada a outro cadastro do UX Code Social. Entre nesse cadastro ou solicite a transferência dos vínculos. Não é necessário converter o Instagram.": "The authorized account is already linked to another UX Code Social user. Sign in to that user or request a transfer of the links. You don't need to convert your Instagram account.",
   "A Meta cancelou ou bloqueou esta conexão. Nenhum token foi salvo.": "Meta canceled or blocked this connection. No token was saved.",
   "A Meta recusou a conexão. Revise a Página, o portfólio e as permissões do aplicativo.": "Meta declined the connection. Review the Page, the business portfolio and the app permissions.",
@@ -91,9 +91,9 @@ export const EN_ACCOUNTS: Record<string, string> = {
   "Ex.: pequenos negócios da minha região": "E.g. small businesses in my area",
 
   // Disconnect
-  "Desconectar @{username}?": "Disconnect @{username}?",
+  "Desconectar {name}?": "Disconnect {name}?",
   "Desconectar @{username}": "Disconnect @{username}",
-  "@{username} foi desconectada": "@{username} was disconnected",
+  "{name} foi desconectada": "{name} was disconnected",
   "Não foi possível desconectar a conta": "Couldn't disconnect the account",
   "Desconectar @{username} do Threads?": "Disconnect @{username} from Threads?",
   "@{username} foi desconectada do Threads": "@{username} was disconnected from Threads",
@@ -216,7 +216,7 @@ export const EN_ACCOUNTS: Record<string, string> = {
   "Fechar": "Close",
   // Business Login for Instagram (no Facebook Page)
   "Entrar com Instagram": "Log in with Instagram",
-  "Para Instagram profissional sem Página do Facebook. Entre direto com o usuário e a senha do Instagram.": "For an Instagram professional account without a Facebook Page. Log in directly with your Instagram username and password.",
+  "Para Instagram profissional sem Página do Facebook. A tela de login do Instagram vai abrir para você entrar com a conta que quiser; cada login conecta uma conta.": "For an Instagram professional account without a Facebook Page. The Instagram login screen opens so you can sign in with the account you want; each login connects one account.",
   "Login Instagram": "Instagram Login",
   "Conectada pelo Login do Instagram, sem Página do Facebook": "Connected with Instagram Login, without a Facebook Page",
   "Login pelo Instagram ainda não configurado.": "Instagram Login is not configured yet.",
@@ -230,4 +230,23 @@ export const EN_ACCOUNTS: Record<string, string> = {
   "As conexões existentes foram renovadas, mas a Meta não liberou nenhuma conta nova do Instagram. Se o seu Instagram profissional não tem Página do Facebook, use “Entrar com Instagram”.": "Your existing connections were renewed, but Meta did not release any new Instagram account. If your professional Instagram account has no Facebook Page, use “Log in with Instagram”.",
   "Nenhuma conta nova do Instagram foi liberada": "No new Instagram account was released",
   "A Meta só envia pelo Facebook as contas do Instagram ligadas a uma Página. Se o seu Instagram profissional não tem Página, entre direto com o Instagram.": "Through Facebook, Meta only shares Instagram accounts linked to a Page. If your Instagram professional account has no Page, log in directly with Instagram.",
+  // Several Instagram accounts and skipped Facebook Pages
+  "@{username} já estava conectada, então nenhuma conta nova foi adicionada. Para adicionar outra, clique em “Adicionar outra conta do Instagram” e entre com a outra conta.": "@{username} was already connected, so no new account was added. To add another one, click “Add another Instagram account” and sign in with the other account.",
+  "Esta conta do Instagram já estava conectada, então nenhuma conta nova foi adicionada. Para adicionar outra, clique em “Adicionar outra conta do Instagram” e entre com a outra conta.": "This Instagram account was already connected, so no new account was added. To add another one, click “Add another Instagram account” and sign in with the other account.",
+  "@{username} conectada pelo Instagram. Importando publicações e métricas…": "@{username} connected with Instagram. Importing posts and metrics…",
+  "Nenhuma conta nova foi adicionada": "No new account was added",
+  "@{username} conectada pelo Instagram": "@{username} connected with Instagram",
+  "Conta conectada pelo Instagram": "Account connected with Instagram",
+  "O Instagram entrou com a conta que já estava conectada. Para adicionar outra, clique abaixo e entre com a outra conta na tela de login do Instagram. Se ainda abrir a mesma conta, saia do instagram.com neste navegador e tente de novo.": "Instagram signed in with the account that was already connected. To add another, click below and sign in with the other account on the Instagram login screen. If it still opens the same account, log out of instagram.com in this browser and try again.",
+  "Cada login conecta uma conta do Instagram. Para adicionar outra, clique abaixo e entre com a outra conta na tela de login do Instagram.": "Each login connects one Instagram account. To add another, click below and sign in with the other account on the Instagram login screen.",
+  "Adicionar outra conta do Instagram": "Add another Instagram account",
+  "Já conectou um Instagram e quer outro? Entre com a outra conta na tela de login do Instagram. Se ela ainda abrir a mesma conta, saia do instagram.com neste navegador e tente de novo.": "Already connected one Instagram and want another? Sign in with the other account on the Instagram login screen. If it still opens the same account, log out of instagram.com in this browser and try again.",
+  // Facebook Pages without Instagram become Facebook-only companies
+  "Desconectar {name}": "Disconnect {name}",
+  "Página do Facebook sem Instagram": "Facebook Page without Instagram",
+  "Página do Facebook sem Instagram vinculado": "Facebook Page without a linked Instagram",
+  "Publica e mostra relatórios só no Facebook. Para usar o Instagram desta empresa, vincule um Instagram à Página na Meta e conecte de novo com o Facebook.": "Publishes and reports on Facebook only. To use Instagram for this company, link an Instagram account to the Page in Meta and connect with Facebook again.",
+  "A Meta não liberou o acesso às Páginas do Facebook autorizadas, então nenhuma empresa foi adicionada. Conecte de novo com o Facebook e permita o acesso às Páginas. Para um Instagram sem Página, use “Entrar com Instagram”.": "Meta did not grant access to the Facebook Pages you authorized, so no company was added. Connect with Facebook again and allow access to the Pages. For an Instagram account without a Page, use “Log in with Instagram”.",
+  "{count} Página(s) do Facebook não foram adicionadas": "{count} Facebook Page(s) were not added",
+  "Páginas sem Instagram vinculado entram como empresas “Só Facebook”. Estas, porém, não puderam ser adicionadas porque a Meta não liberou o acesso a elas: conecte de novo com o Facebook e permita o acesso. Se o Instagram dessa empresa não tem Página do Facebook, conecte-o com “Entrar com Instagram” (uma conta por vez).": "Pages without a linked Instagram are added as “Facebook only” companies. These, however, could not be added because Meta did not grant access to them: connect with Facebook again and allow access. If that business's Instagram has no Facebook Page, connect it with “Log in with Instagram” (one account at a time).",
 }

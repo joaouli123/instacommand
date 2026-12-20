@@ -180,9 +180,28 @@ export const preview = (text: string | null | undefined, length = 280) => {
   return truncateText(text, length, '…');
 };
 
+/** A company without Instagram: a Facebook Page only (igUserId null). */
+const isFacebookOnlyAccount = (account: any) => account.kind === 'facebook_page' || ('igUserId' in account && account.igUserId === null);
+
 export function compactAccount(account: any) {
+  if (isFacebookOnlyAccount(account)) {
+    // Facebook-only company: no Instagram handle, profile or metrics exist.
+    return {
+      id: account.id,
+      kind: 'facebook_page' as const,
+      instagram: null,
+      username: null,
+      name: account.pageName ?? account.igUsername ?? null,
+      facebookPage: account.pageId ? { id: account.pageId, name: account.pageName ?? null } : null,
+      connectedVia: 'facebook' as const,
+      connectedAt: account.connectedAt ?? null,
+      lastSyncAt: account.lastSyncAt ?? null,
+      syncing: Boolean(account.syncing),
+    };
+  }
   return {
     id: account.id,
+    kind: 'instagram' as const,
     username: account.igUsername,
     name: account.igName ?? null,
     followers: account.igFollowersCount ?? null,

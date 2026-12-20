@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { useActiveAccount } from "@/hooks/useActiveAccount"
+import { companyInitial, companyLabel, isFacebookOnlyCompany } from "@/lib/company"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { api } from "@/lib/api"
 import type { User } from "@/types"
@@ -92,17 +93,17 @@ export function Header() {
         {/* Account Switcher Dropdown */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button aria-label={activeAccount ? t('Conta ativa @{username}', { username: activeAccount.igUsername }) : t('Selecionar conta')} className="flex h-10 min-w-0 max-w-[36vw] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/80 px-2 text-sm font-medium text-slate-800 shadow-xs transition-all hover:bg-slate-100/80 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 sm:max-w-48 sm:gap-2.5 sm:px-3 xl:max-w-64">
+            <button aria-label={activeAccount ? t('Empresa ativa {name}', { name: companyLabel(activeAccount) }) : t('Selecionar conta')} className="flex h-10 min-w-0 max-w-[36vw] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/80 px-2 text-sm font-medium text-slate-800 shadow-xs transition-all hover:bg-slate-100/80 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 sm:max-w-48 sm:gap-2.5 sm:px-3 xl:max-w-64">
               <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-purple-600 via-pink-500 to-amber-500 p-[1.5px] shrink-0 overflow-hidden">
-                <AvatarImage src={activeAccount?.igProfilePicUrl} className="h-full w-full rounded-full object-cover" fallback={<div className="w-full h-full rounded-full bg-white flex items-center justify-center text-[10px] font-bold text-indigo-700">{activeAccount?.igUsername?.substring(0, 1).toUpperCase() || "?"}</div>} />
+                <AvatarImage src={activeAccount?.igProfilePicUrl} className="h-full w-full rounded-full object-cover" fallback={<div className="w-full h-full rounded-full bg-white flex items-center justify-center text-[10px] font-bold text-indigo-700">{activeAccount ? companyInitial(activeAccount) : "?"}</div>} />
               </div>
-              <span className="min-w-0 truncate text-[11px] font-semibold tracking-tight sm:text-xs">{isLoading ? t("Carregando...") : activeAccount ? `@${activeAccount.igUsername}` : currentUser?.name || t("Seu workspace")}</span>
+              <span className="min-w-0 truncate text-[11px] font-semibold tracking-tight sm:text-xs">{isLoading ? t("Carregando...") : activeAccount ? companyLabel(activeAccount) : currentUser?.name || t("Seu workspace")}</span>
               <ChevronDown size={14} className="shrink-0 text-slate-400" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56 bg-white border-slate-200 shadow-lg rounded-xl p-1.5">
             <DropdownMenuLabel className="text-xs font-semibold text-slate-400 uppercase tracking-wider px-2 py-1.5">
-              {t('Alternar conta Instagram')}
+              {t('Alternar empresa')}
             </DropdownMenuLabel>
             {accounts.map(acc => (
               <DropdownMenuItem
@@ -111,10 +112,11 @@ export function Header() {
                 className="flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
               >
                 <div className="flex items-center gap-2">
-                  <div className="w-5 h-5 rounded-full bg-gradient-to-tr from-purple-600 via-pink-500 to-amber-500 flex items-center justify-center text-[9px] font-bold text-white">
-                    {acc.igUsername[0].toUpperCase()}
+                  <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-bold text-white ${isFacebookOnlyCompany(acc) ? "bg-[#1877F2]" : "bg-gradient-to-tr from-purple-600 via-pink-500 to-amber-500"}`}>
+                    {companyInitial(acc)}
                   </div>
-                  <span>@{acc.igUsername}</span>
+                  <span className="min-w-0 truncate">{companyLabel(acc)}</span>
+                  {isFacebookOnlyCompany(acc) && <span className="shrink-0 rounded-full bg-blue-50 px-1.5 py-0.5 text-[9px] font-semibold text-[#1877F2]">{t('Só Facebook')}</span>}
                 </div>
                 {activeAccount?.id === acc.id && (
                   <Check size={14} className="text-indigo-600" />

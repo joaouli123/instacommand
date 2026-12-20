@@ -1,3 +1,4 @@
+import { isFacebookOnly } from '../services/instagram/account-kind';
 import { getPrisma } from '../lib/prisma';
 import { Router } from 'express';
 import multer from 'multer';
@@ -37,6 +38,8 @@ import { detectMediaSignature, SUPPORTED_MEDIA_DESCRIPTION } from '../utils/medi
 
 import { createUploadLink, dropPage, readDrop, recordDrop, verifyUploadToken } from '../services/upload-link.service';
 
+// A Facebook-only company (a Page without Instagram) cannot target Instagram.
+const FACEBOOK_ONLY_POST_MESSAGE = 'Esta empresa é só uma Página do Facebook, sem Instagram vinculado. Desmarque o Instagram e publique no Facebook.';
 const router = Router();
 const prisma = getPrisma();
 
@@ -93,12 +96,17 @@ router.post('/', async (req: any, res, next) => {
       isAiGenerated, instagramAudioId, instagramAudioTitle, instagramAudioArtist,
       instagramAudioVolume, instagramVideoVolume, advancedSettings, youtubeSettings, tiktokAccountId, tiktokSettings, threadsSettings } = req.body;
     if (status !== undefined && !['DRAFT', 'SCHEDULED'].includes(status)) return res.status(400).json({ error: 'Status de criação inválido.' });
-    const normalizedPlatforms = Array.isArray(platforms) && platforms.length ? platforms : ['INSTAGRAM'];
+    let normalizedPlatforms = Array.isArray(platforms) && platforms.length ? platforms : ['INSTAGRAM'];
     const textOnlyThreads = normalizedPlatforms.every((platform: string) => TEXT_PLATFORMS.includes(platform));
     const unsupportedPlatform = normalizedPlatforms.find((platform: unknown) => !SUPPORTED_PLATFORMS.includes(String(platform)));
     if (unsupportedPlatform) return res.status(400).json({ error: `Plataforma não suportada: ${unsupportedPlatform}` });
     const account = await prisma.instagramAccount.findFirst({ where: { id: accountId, userId: req.user.id, isActive: true } });
     if (!account) return res.status(400).json({ error: 'Selecione uma conta do Instagram conectada.' });
+    if (isFacebookOnly(account)) {
+      // Facebook-only company (a Page without Instagram): posts go to the Page.
+      if (!(Array.isArray(platforms) && platforms.length)) normalizedPlatforms = ['FACEBOOK'];
+      else if (normalizedPlatforms.includes('INSTAGRAM')) return res.status(400).json({ error: FACEBOOK_ONLY_POST_MESSAGE });
+    }
     const threadsAccount = threadsAccountId
       ? await prisma.threadsAccount.findFirst({ where: { id: threadsAccountId, userId: req.user.id, isActive: true } })
       : null;
@@ -307,6 +315,7 @@ router.get('/instagram-audio', async (req: any, res, next) => {
 
     const account = await prisma.instagramAccount.findFirst({ where: { id: accountId, userId: req.user.id, isActive: true } });
     if (!account) return res.status(404).json({ error: 'A conta do Instagram selecionada não está ativa.' });
+    if (isFacebookOnly(account)) return res.status(400).json({ error: 'A biblioteca de áudio é do Instagram. Esta empresa é só uma Página do Facebook.', unavailable: true });
     // The Audio API exists only with Facebook Login (Instagram Login answers code 514).
     if (isInstagramLoginAccount(account as any)) return res.status(400).json({ error: INSTAGRAM_LOGIN_UNSUPPORTED_MESSAGES.audio, unavailable: true });
 
@@ -347,6 +356,7 @@ router.get('/locations', async (req: any, res, next) => {
     if (query.length < 2 || query.length > 100) return res.status(400).json({ error: 'Digite de 2 a 100 caracteres para buscar um local.' });
     const account = await prisma.instagramAccount.findFirst({ where: { id: accountId, userId: req.user.id, isActive: true } });
     if (!account) return res.status(404).json({ error: 'A conta do Instagram selecionada não está ativa.' });
+    if (isFacebookOnly(account)) return res.status(400).json({ error: 'A marcação de local é do Instagram. Esta empresa é só uma Página do Facebook.' });
     const token = await getDecryptedToken(account.id);
     res.json(await searchInstagramLocations(token, query));
   } catch (error) {
@@ -443,6 +453,10 @@ router.patch('/:id', async (req: any, res, next) => {
     if (nextPlatforms.includes('FACEBOOK')) {
       const account = await prisma.instagramAccount.findFirst({ where: { id: post.accountId, userId: req.user.id, isActive: true } });
       if (!account?.pageId) return res.status(400).json({ error: 'A conta selecionada não possui uma Página do Facebook vinculada.' });
+    }
+    if (nextPlatforms.includes('INSTAGRAM')) {
+      const account = await prisma.instagramAccount.findFirst({ where: { id: post.accountId, userId: req.user.id }, select: { igUserId: true } });
+      if (isFacebookOnly(account)) return res.status(400).json({ error: FACEBOOK_ONLY_POST_MESSAGE });
     }
     const nextMediaType = mediaType || post.mediaType;
     const nextMediaUrls = mediaUrls ?? post.mediaUrls;

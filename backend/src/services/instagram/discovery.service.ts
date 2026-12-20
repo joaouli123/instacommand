@@ -1,3 +1,4 @@
+import { requireInstagramUserId } from './account-kind';
 import { getPrisma } from '../../lib/prisma';
 
 import { graphGet } from '../../utils/instagram-api';
@@ -6,6 +7,7 @@ import { AppError, ConflictError, InstagramApiError, NotFoundError, ValidationEr
 import { formatBreakdown, postingFrequency } from './content-ranking';
 import { assertTokenSupports } from './instagram-login-capabilities';
 
+const COMPETITORS_NEED_INSTAGRAM = 'Concorrentes do Instagram precisam de uma empresa com Instagram. Esta empresa é só uma Página do Facebook.';
 const prisma = getPrisma();
 
 export const getCompetitorProfile = async (igUserId: string, competitorUsername: string, token: string) => {
@@ -102,6 +104,8 @@ export const addCompetitor = async (accountId: string, userId: string, igUsernam
   const username = normalizeUsername(igUsername);
   const account = await prisma.instagramAccount.findFirst({ where: { id: accountId, userId, isActive: true } });
   if (!account) throw new NotFoundError('Conta não encontrada.');
+  // Competitor lookups use the company's own Instagram (business_discovery).
+  const igUserId = requireInstagramUserId(account, COMPETITORS_NEED_INSTAGRAM);
 
   if (!/^[a-z0-9._]{1,30}$/.test(username)) {
     throw new ValidationError('Informe um @username válido do Instagram (letras, números, ponto e _; até 30 caracteres).');
@@ -109,7 +113,7 @@ export const addCompetitor = async (accountId: string, userId: string, igUsernam
 
   const token = await getDecryptedToken(accountId);
   let profile: any;
-  try { profile = await getCompetitorProfile(account.igUserId, username, token); }
+  try { profile = await getCompetitorProfile(igUserId, username, token); }
   catch (error) { throw competitorLookupError(error, username); }
 
   if (!profile) throw new NotFoundError('Perfil não encontrado. Ele precisa ser uma conta profissional (Business ou Creator) pública.');
@@ -118,7 +122,7 @@ export const addCompetitor = async (accountId: string, userId: string, igUsernam
     where: { accountId_igUsername: { accountId, igUsername: profile.username } },
   });
   if (existing) throw new ConflictError('Este concorrente já está sendo monitorado.');
-  if (profile.id && profile.id === account.igUserId) throw new ValidationError('Este é o seu próprio perfil. Adicione um concorrente.');
+  if (profile.id && profile.id === igUserId) throw new ValidationError('Este é o seu próprio perfil. Adicione um concorrente.');
 
   const created = await prisma.competitor.create({
     data: {
@@ -155,13 +159,14 @@ export const collectCompetitorData = async (competitorId: string, userId: string
   });
   if (!competitor || competitor.account.userId !== userId || !competitor.account.isActive) throw new NotFoundError('Concorrente não encontrado.');
 
+  const igUserId = requireInstagramUserId(competitor.account, COMPETITORS_NEED_INSTAGRAM);
   const token = await getDecryptedToken(competitor.account.id);
   let profile: any;
-  try { profile = await getCompetitorProfile(competitor.account.igUserId, competitor.igUsername, token); }
+  try { profile = await getCompetitorProfile(igUserId, competitor.igUsername, token); }
   catch (error) { throw competitorLookupError(error, competitor.igUsername); }
   if (!profile) throw new NotFoundError('A Meta não retornou este perfil. Ele pode ter virado conta pessoal, privada ou mudado de @.');
   let recentPosts: any[];
-  try { recentPosts = await getCompetitorRecentPosts(competitor.account.igUserId, competitor.igUsername, token); }
+  try { recentPosts = await getCompetitorRecentPosts(igUserId, competitor.igUsername, token); }
   catch (error) { throw competitorLookupError(error, competitor.igUsername); }
 
   const metrics = calculateCompetitorMetrics(recentPosts, profile.followers_count);

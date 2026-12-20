@@ -379,7 +379,8 @@ export const subscribeInstagramAccountToWebhooks = async (userId: string, accoun
     return graphPost('/me/subscribed_apps', token, { subscribed_fields: igFields.join(',') });
   }
   if (!status.grantedPermissions.includes('pages_manage_metadata')) throw new ValidationError('Reconecte a conta e permita receber eventos da Página vinculada.');
-  const page = await verifyFacebookPageLink(account.pageId!, account.igUserId!, token);
+  // A Facebook-only company (no Instagram) verifies the Page itself.
+  const page = await verifyFacebookPageLink(account.pageId!, platform === 'FACEBOOK' && account.igUserId == null ? null : account.igUserId || '', token);
   const fields = ['feed'];
   if (status.canAutomateMessages && status.grantedPermissions.includes('pages_messaging')) fields.push('messages');
   return graphPost(`/${page.id}/subscribed_apps`, token, { subscribed_fields: fields.join(',') });

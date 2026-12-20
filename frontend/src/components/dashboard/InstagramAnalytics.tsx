@@ -15,6 +15,7 @@ import { FormatPerformance, Recommendations } from "./FormatPerformance"
 import { BestTimesHeatmap } from "./BestTimesHeatmap"
 import { ReportAccessNotice } from "./ReportAccessNotice"
 import { useActiveAccount } from "@/hooks/useActiveAccount"
+import { isFacebookOnlyCompany } from "@/lib/company"
 import { useQueryClient } from "@tanstack/react-query"
 import { api, fetchApi } from "@/lib/api"
 import { instagramCountryLabel, instagramFollowerCards, instagramProfileWindow, type InstagramProfileReport } from "@/lib/instagram-report"
@@ -26,7 +27,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { MediaPreview } from "@/components/dashboard/MediaPreview"
 import { currentLocale, tr, useLang, useT } from "@/lib/i18n"
 
-type Account = { id: string; igUsername: string; igFollowersCount: number; lastSyncAt?: string | null }
+type Account = { id: string; igUsername: string; igFollowersCount: number; lastSyncAt?: string | null; igUserId?: string | null; kind?: string }
 type Dashboard = {
   followers: number; followerGrowth: number | null; hasFollowerHistory?: boolean
   reach: number | null; views: number | null; impressions: number | null
@@ -219,10 +220,12 @@ export function InstagramAnalytics() {
     } finally { if (requestId === latestRequest.current) setLoading(false) }
   }, [cachedGet])
 
-  useEffect(() => { setAccounts((activeAccounts || []) as Account[]) }, [activeAccounts])
+  // Facebook-only companies (a Page without Instagram) have no Instagram report.
+  useEffect(() => { setAccounts(((activeAccounts || []) as Account[]).filter((account) => !isFacebookOnlyCompany(account))) }, [activeAccounts])
+  const activeIsFacebookOnly = isFacebookOnlyCompany(activeAccounts.find((account) => account.id === activeAccountId))
 
   useEffect(() => {
-    if (!activeAccountId) {
+    if (!activeAccountId || activeIsFacebookOnly) {
       if (!accountsLoading) setLoading(false)
       return
     }
@@ -233,7 +236,7 @@ export function InstagramAnalytics() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   // Only the selected account matters here: the accounts list gets a new array on
   // every background refresh, which used to re-run all twelve analytics requests.
-  }, [activeAccountId, accountsLoading])
+  }, [activeAccountId, accountsLoading, activeIsFacebookOnly])
 
   useEffect(() => {
     if (section === "demografia" && accountId && !loading) void loadAudience(accountId, audienceType)
@@ -250,7 +253,7 @@ export function InstagramAnalytics() {
       await queryClient.invalidateQueries({ queryKey: ["instagram-analytics"] })
       const refreshed = await api.getAccounts() as Account[]
       if (version !== latestRequest.current) return
-      setAccounts(refreshed)
+      setAccounts(refreshed.filter((account) => !isFacebookOnlyCompany(account)))
       await loadAnalytics(accountId, Number(period), 1)
     } catch (error) { if (version === latestRequest.current) setError(error instanceof Error ? error.message : tr("Não foi possível sincronizar agora.")) }
     finally { setSyncing(false) }
@@ -314,6 +317,7 @@ export function InstagramAnalytics() {
     finally { if (version === latestRequest.current) setLoadingPosts(false) }
   }
 
+  if (activeIsFacebookOnly) return <Card className="p-10 text-center"><h2 className="font-bold text-slate-900">{t("Esta empresa é só uma Página do Facebook")}</h2><p className="mt-1 text-sm text-slate-500">{t("Ela não tem Instagram vinculado. Veja os números da Página na aba Facebook.")}</p></Card>
   if ((accountsLoading || loading) && !dashboard) return <div className="flex min-h-[420px] items-center justify-center text-sm text-slate-500"><RefreshCw size={18} className="mr-2 animate-spin" />{t("Carregando dados reais da Meta...")}</div>
   if (!accounts.length) return <Card className="p-10 text-center"><Users className="mx-auto mb-3 text-indigo-600" /><h2 className="font-bold text-slate-900">{t("Nenhuma conta conectada")}</h2><p className="mt-1 text-sm text-slate-500">{t("Conecte uma conta profissional do Instagram para visualizar publicações e métricas.")}</p></Card>
 

@@ -1,3 +1,4 @@
+import { requireInstagramUserId } from './account-kind';
 import { getPrisma } from '../../lib/prisma';
 
 import { graphGet, graphPost, graphDelete } from '../../utils/instagram-api';
@@ -61,7 +62,8 @@ const getOwnedAccount = async (accountId: string, userId: string) => {
     select: { id: true, igUserId: true, igUsername: true },
   });
   if (!account) throw new NotFoundError('Conta do Instagram não encontrada.');
-  return account;
+  // Facebook-only company: Instagram comments do not exist (use network=facebook).
+  return { ...account, igUserId: requireInstagramUserId(account, 'Esta empresa é só uma Página do Facebook, sem Instagram vinculado. Veja os comentários na aba Facebook.') };
 };
 
 // Instagram comments never include the commenter's photo. business_discovery can
