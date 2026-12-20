@@ -24,7 +24,17 @@ export async function verifyFacebookPageLink(pageId: string, igUserId: string | 
     throw new ValidationError('Não há uma Página do Facebook confirmada para este Instagram. Reconecte a conta pelo Facebook e selecione a Página vinculada.');
   }
   const page = await graphGet(`/${pageId}`, token, { fields: 'id,name,instagram_business_account' });
-  if (String(page.id || '') !== pageId || String(page.instagram_business_account?.id || '') !== igUserId) {
+  const linkedInstagramId = String(page.instagram_business_account?.id || '');
+  if (String(page.id || '') === pageId && !linkedInstagramId) {
+    // Pages paired with an Instagram of the same Business Portfolio: Meta
+    // leaves the Page field empty. Accept only when this Page token can read
+    // that exact Instagram; a Page linked to another Instagram still fails.
+    const instagram = await graphGet(`/${igUserId}`, token, { fields: 'id' }).catch(() => null);
+    if (String(instagram?.id || '') === igUserId) {
+      return { id: pageId, name: typeof page.name === 'string' ? page.name : null };
+    }
+  }
+  if (String(page.id || '') !== pageId || linkedInstagramId !== igUserId) {
     throw new Error('A Página do Facebook não está vinculada a este Instagram na Meta. Reconecte a conta antes de publicar no Facebook.');
   }
   return { id: pageId, name: typeof page.name === 'string' ? page.name : null };

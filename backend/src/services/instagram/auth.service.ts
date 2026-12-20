@@ -286,14 +286,15 @@ export const handleOAuthCallback = async (code: string, userId: string): Promise
   // Meta paginates this endpoint. Follow every page so a customer can connect
   // all eligible Instagram profiles in one authorization flow.
   let pageFailure: unknown;
-  const pages = await graphGetAll<{ id: string; name: string; access_token?: string }>(
+  const pages = await graphGetAll<{ id: string; name: string; access_token?: string; business?: { id?: string } }>(
     '/me/accounts',
     userToken,
-    { fields: 'id,name,access_token', limit: 100 },
+    { fields: 'id,name,access_token,business', limit: 100 },
     20,
   ).catch(error => { pageFailure = error; return []; });
 
   const connectedAccounts: any[] = [];
+  const pagesWithoutInstagram: Array<{ page: { id: string; name?: string; access_token?: string }; token: string; businessId: string }> = [];
   const skippedPages: MetaSkippedPage[] = [];
   let ownershipConflicts = 0;
 
@@ -312,6 +313,8 @@ export const handleOAuthCallback = async (code: string, userId: string): Promise
     media_count?: number;
   }> = [];
   const businessPages: Array<{ id: string; name?: string; access_token?: string }> = [];
+  // Instagram id -> the Business Portfolio it was discovered in.
+  const instagramBusinessById = new Map<string, string>();
 
   try {
     const businesses = await graphGetAll<{ id: string; name?: string }>(
@@ -319,9 +322,17 @@ export const handleOAuthCallback = async (code: string, userId: string): Promise
       userToken,
       { fields: 'id,name', limit: 100 },
       20,
-    ).catch(() => []); // Granular grants can still identify the selected assets.
+    ).catch((error) => {
+      console.warn('Meta /me/businesses skipped:', error instanceof Error ? error.message : 'unknown error');
+      return [];
+    }); // Granular grants can still identify the selected assets.
 
     const businessIds = new Set(businesses.map((business) => business.id));
+    // A Page owned by a Business Portfolio names it even when /me/businesses
+    // returns nothing. Its portfolio Instagram accounts are then discoverable.
+    for (const page of pages) {
+      if (page.business?.id) businessIds.add(String(page.business.id));
+    }
     const granularInstagramIds = new Set<string>();
 
     // Login for Business can scope the selected portfolio in the token's
@@ -387,6 +398,9 @@ export const handleOAuthCallback = async (code: string, userId: string): Promise
             20,
           );
           businessInstagramAccounts.push(...accessibleInstagramAccounts);
+          for (const account of accessibleInstagramAccounts) {
+            if (!instagramBusinessById.has(account.id)) instagramBusinessById.set(account.id, businessId);
+          }
         } catch (error) {
           // A portfolio may only grant one of these edges. Keep discovering
           // its other shared assets and the Page-based relationship.
@@ -642,7 +656,7 @@ export const handleOAuthCallback = async (code: string, userId: string): Promise
     const pageName = page.name || page.id;
     let igData: any;
     try {
-      igData = await graphGet(`/${page.id}`, pageToken, { fields: 'instagram_business_account' });
+      igData = await graphGet(`/${page.id}`, pageToken, { fields: 'instagram_business_account,business' });
     } catch (error) {
       pageFailure = error;
       skippedPages.push({ id: page.id, name: pageName, reason: 'graph_error' });
@@ -680,14 +694,48 @@ export const handleOAuthCallback = async (code: string, userId: string): Promise
 
       await saveInstagramAccount(igId, profileData, page, pageToken);
     } else if (page.access_token) {
-      // A Page without a linked Instagram professional account becomes a
-      // Facebook-only company (an Instagram without a Page uses Instagram
-      // Login instead).
-      await saveFacebookOnlyPage(page, page.access_token);
+      // Decided after the loop: it may pair with its portfolio's Instagram,
+      // otherwise it becomes a Facebook-only company.
+      const businessId = String(igData?.business?.id || (discoveredPage as any).business?.id || '');
+      pagesWithoutInstagram.push({ page, token: page.access_token, businessId });
     } else {
       // Without its own Page token the Page cannot be managed safely.
       skippedPages.push({ id: page.id, name: pageName, reason: 'no_page_token' });
     }
+  }
+
+  // Meta can leave the Page -> Instagram field empty while the Page and the
+  // Instagram live in the same Business Portfolio and were both selected in
+  // this authorization (Accounts Center links). Pair them only when the
+  // match is unambiguous: one Page without Instagram and one unpaired
+  // Instagram in that portfolio, and the Page token can read that Instagram.
+  const pairedInstagramIds = new Set(connectedAccounts.map((account: any) => account.igUserId));
+  const profileFieldList = 'username,name,profile_picture_url,biography,followers_count,follows_count,media_count';
+  for (const candidate of pagesWithoutInstagram) {
+    const samePortfolioPages = pagesWithoutInstagram.filter((other) => candidate.businessId && other.businessId === candidate.businessId);
+    const portfolioInstagram = candidate.businessId
+      ? [...new Set(businessInstagramAccounts
+        .filter((account) => instagramBusinessById.get(account.id) === candidate.businessId && !pairedInstagramIds.has(account.id))
+        .map((account) => account.id))]
+      : [];
+    let paired = false;
+    if (samePortfolioPages.length === 1 && portfolioInstagram.length === 1) {
+      const igId = portfolioInstagram[0];
+      const linkedElsewhere = await prisma.instagramAccount.findFirst({
+        where: { igUserId: igId, userId, pageId: { notIn: ['', candidate.page.id] } },
+        select: { id: true },
+      });
+      const profile = linkedElsewhere
+        ? null
+        : await graphGet(`/${igId}`, candidate.token, { fields: profileFieldList }).catch(() => null);
+      if (profile?.username) {
+        console.info('Meta paired Page with portfolio Instagram:', { page: candidate.page.name || candidate.page.id, instagram: profile.username });
+        await saveInstagramAccount(igId, profile, candidate.page, candidate.token);
+        pairedInstagramIds.add(igId);
+        paired = true;
+      }
+    }
+    if (!paired) await saveFacebookOnlyPage(candidate.page, candidate.token);
   }
 
   const connectedInstagramIds = new Set(connectedAccounts.map((account: any) => account.igUserId));

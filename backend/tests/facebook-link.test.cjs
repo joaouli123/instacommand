@@ -86,3 +86,20 @@ test('Facebook photo albums reject videos before uploading any media', async () 
   }, 'test-token'), /aceita apenas fotos/);
   assert.equal(writes.length, 0);
 });
+test('a portfolio-paired Page without the Meta field passes only when its token reads that exact Instagram', async () => {
+  const replies = [{ id: 'page1', name: 'Page' }, { id: 'ig1' }];
+  const original = require.cache[require.resolve('../dist/utils/instagram-api')].exports.graphGet;
+  result = undefined;
+  require.cache[require.resolve('../dist/utils/instagram-api')].exports.graphGet = async (path, token, params) => {
+    calls.push({ path, token, params });
+    return replies.shift();
+  };
+  try {
+    assert.deepEqual(await verifyFacebookPageLink('page1', 'ig1', 'test-token'), { id: 'page1', name: 'Page' });
+    assert.equal(calls[1].path, '/ig1');
+    replies.push({ id: 'page1', name: 'Page' }, { id: 'ig2' });
+    await assert.rejects(verifyFacebookPageLink('page1', 'ig1', 'test-token'), /não está vinculada/);
+  } finally {
+    require.cache[require.resolve('../dist/utils/instagram-api')].exports.graphGet = original;
+  }
+});
