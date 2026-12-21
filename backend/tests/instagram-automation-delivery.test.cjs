@@ -67,7 +67,7 @@ require.cache[require.resolve('../dist/utils/instagram-api')] = { exports: {
   graphGet: async path => ({ id: path.slice(1), instagram_business_account: { id: linkedIgId } }),
   graphPost: async (path, token, params) => { writes.push({ path, token, params }); return { message_id: 'accepted' }; },
 } };
-const { processInstagramAutomationEvent, sendReviewedAutomationReply, getAutomationStatus } = require('../dist/services/automation.service');
+const { processInstagramAutomationEvent, sendReviewedAutomationReply, getAutomationStatus, retryPrivateCommentReply } = require('../dist/services/automation.service');
 const dm = () => ({ accountIgId: 'ig-456', eventKey: 'dm-1', type: 'MESSAGE_ANY', senderId: 'scoped-sender', text: 'Olá', timestamp: Date.now() });
 
 beforeEach(() => {
@@ -178,6 +178,23 @@ test('private replies to comments retain the distinct Instagram-user endpoint', 
   assert.equal(writes[0].path, '/ig-456/messages');
   assert.deepEqual(writes[0].params.recipient, { comment_id: 'comment-789' });
   assert.equal(writes[0].params.messaging_type, undefined);
+});
+
+test('a failed comment Direct can be resent once, with the rule text, within 7 days', async () => {
+  rules = [{ id: 'rule', trigger: 'COMMENT_KEYWORD', keywords: ['app'], replyMode: 'TEMPLATE', privateCommentReply: 'Link da demo' }];
+  const failed = () => ({ id: 'failed', status: 'FAILED', eventType: 'COMMENT_ANY', commentId: 'comment-1', automationId: 'rule', privateReplySent: false, publicReplySent: true, eventAt: new Date(), senderId: 'scoped-sender' });
+  review = failed();
+  assert.deepEqual(await retryPrivateCommentReply('owner', 'account', 'failed'), { sent: true, messageId: 'accepted' });
+  assert.equal(writes[0].path, '/ig-456/messages');
+  assert.deepEqual(writes[0].params, { recipient: { comment_id: 'comment-1' }, message: { text: 'Link da demo' } });
+  assert.equal(review.status, 'SENT');
+  assert.equal(review.privateReplySent, true);
+  await assert.rejects(retryPrivateCommentReply('owner', 'account', 'failed'), /já foi enviado/);
+  review = { ...failed(), eventAt: new Date(Date.now() - 8 * 86400_000) };
+  await assert.rejects(retryPrivateCommentReply('owner', 'account', 'failed'), /7 dias/);
+  review = { ...failed(), status: 'SENT' };
+  await assert.rejects(retryPrivateCommentReply('owner', 'account', 'failed'), /falhou/);
+  assert.equal(writes.length, 1);
 });
 
 test('duplicate events and already-claimed reviews cannot send twice', async () => {

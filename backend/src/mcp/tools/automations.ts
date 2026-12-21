@@ -251,6 +251,17 @@ export const automationTools = [
   }),
 
   defineTool({
+    name: 'retry_private_reply',
+    title: 'Reenviar Direct do comentário',
+    category: 'automations',
+    description: 'Envia o Direct (resposta privada) da regra para quem comentou, quando o envio automático falhou (status FAILED em get_automations). Só Instagram, uma vez por comentário e até 7 dias depois dele. Exige confirmação do usuário.',
+    scopes: ['publish'],
+    annotations: EXTERNAL,
+    inputSchema: { accountId: automationAccountIdSchema, executionId: z.string().uuid(), confirm: confirmSchema },
+    handler: async ({ accountId, executionId }, { api }) => api.post(`/automations/executions/${encodePathSegment(executionId)}/retry-private-reply`, { accountId, platform: 'INSTAGRAM' }),
+  }),
+
+  defineTool({
     name: 'get_conversation',
     title: 'Ver conversa',
     category: 'automations',

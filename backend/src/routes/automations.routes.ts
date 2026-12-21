@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import {
   createAutomation, deleteAutomation, deleteAutomationTemplate, getAutomationStatus,
-  getAutomationWorkspace, saveAgentSettings, saveAutomationTemplate, sendReviewedAutomationReply,
+  getAutomationWorkspace, saveAgentSettings, saveAutomationTemplate, sendReviewedAutomationReply, retryPrivateCommentReply,
   subscribeInstagramAccountToWebhooks, updateAutomation,
   getAutomationConversation, setConversationState, clearConversationMemory,
 } from '../services/automation.service';
@@ -100,6 +100,13 @@ router.post('/executions/:id/send', async (req: AuthRequest, res, next) => {
   try {
     const input = scopeSchema.extend({ message: z.string().trim().min(1).max(1000) }).parse(req.body);
     res.json(await sendReviewedAutomationReply(req.user!.id, input.accountId, req.params.id, input.message, input.platform));
+  } catch (error) { next(error); }
+});
+
+router.post('/executions/:id/retry-private-reply', async (req: AuthRequest, res, next) => {
+  try {
+    const input = scopeSchema.parse(req.body);
+    res.json(await retryPrivateCommentReply(req.user!.id, input.accountId, req.params.id));
   } catch (error) { next(error); }
 });
 

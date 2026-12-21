@@ -361,6 +361,50 @@ export const sendReviewedAutomationReply = async (userId: string, accountId: str
   });
 };
 
+// Sends the rule's Direct (private reply) for a comment whose automatic private reply failed
+// before reaching Meta. Meta accepts one private reply per comment, within 7 days of it.
+export const retryPrivateCommentReply = async (userId: string, accountId: string, executionId: string) => {
+  const account = await ownedAutomationAccount(userId, accountId, 'INSTAGRAM');
+  const scope = accountScope(accountId, 'INSTAGRAM');
+  const execution = await prisma.automationExecution.findFirst({ where: { id: executionId, ...scope }, include: { conversation: true } });
+  if (!execution) throw new NotFoundError('Evento de automação não encontrado.');
+  if (!execution.eventType.startsWith('COMMENT_') || !execution.commentId) throw new ValidationError('Só dá para reenviar o Direct de um comentário.');
+  if (execution.privateReplySent) throw new ConflictError('O Direct deste comentário já foi enviado.');
+  if (execution.status !== 'FAILED') throw new ValidationError('Só dá para reenviar o Direct de um envio que falhou.');
+  if (Date.now() - execution.eventAt.getTime() > 7 * 86400_000) throw new ValidationError('A Meta só permite responder no Direct até 7 dias depois do comentário.');
+  const rule = execution.automationId ? await prisma.socialAutomation.findFirst({ where: { id: execution.automationId, ...scope } }) : null;
+  const text = rule?.replyMode === 'TEMPLATE' ? rule.privateCommentReply?.trim() : '';
+  if (!text) throw new ValidationError('A regra deste comentário não tem mensagem de Direct configurada.');
+  const capabilities = permissionCapabilities('INSTAGRAM', await automationPermissions(account));
+  if (!capabilities.canAutomateMessages) throw new ValidationError('Permissão para resposta privada ao comentário não concedida.');
+  const key = execution.conversation?.scopeKey || conversationKey('INSTAGRAM', accountId, execution.senderId || '', `PUBLIC:${execution.mediaId || execution.commentId}`);
+  return withConversationLock(key, async assertLease => {
+    if (execution.conversationId) {
+      const conversation = await prisma.automationConversation.findUniqueOrThrow({ where: { id: execution.conversationId } });
+      if (conversation.state === 'STOPPED') throw new ValidationError('A pessoa pediu para não receber respostas.');
+    }
+    try {
+      // The claim row is unique per comment, so a second attempt (or an uncertain earlier one) never sends twice.
+      await prisma.privateReplyClaim.create({ data: { accountId: account.id, commentId: execution.commentId!, status: 'SENDING' } });
+    } catch (error) {
+      if ((error as { code?: string })?.code === 'P2002') throw new ConflictError('Já houve uma tentativa de Direct para este comentário. Confira o Direct antes de reenviar.');
+      throw error;
+    }
+    await assertLease();
+    try {
+      const result = await graphPost(`/${account.externalId}/messages`, await getDecryptedToken(account.id), { recipient: { comment_id: execution.commentId }, message: { text } });
+      if (!result.message_id && !result.id) throw new ValidationError('A Meta não confirmou o envio privado. Confira a conversa antes de tentar novamente.');
+      await prisma.privateReplyClaim.update({ where: { accountId_commentId: { accountId: account.id, commentId: execution.commentId! } }, data: { status: 'SENT' } });
+      await prisma.automationExecution.update({ where: { id: execution.id }, data: { status: 'SENT', privateReplySent: true, error: null } });
+      if (execution.conversationId) await prisma.automationConversation.updateMany({ where: { id: execution.conversationId, state: 'HUMAN' }, data: { state: 'BOT', stateReason: null } });
+      return { sent: true, messageId: String(result.message_id || result.id) };
+    } catch (error) {
+      await prisma.automationExecution.update({ where: { id: execution.id }, data: { error: diagnostic(error) } });
+      throw new ValidationError(diagnostic(error));
+    }
+  });
+};
+
 export const subscribeInstagramAccountToWebhooks = async (userId: string, accountId: string, platform: Platform = 'INSTAGRAM') => {
   const account = await ownedAutomationAccount(userId, accountId, platform);
   if (isPublicReplyPlatform(platform)) throw new ValidationError('Nesta rede as respostas públicas são consultadas periodicamente, sem configurar este webhook.');
