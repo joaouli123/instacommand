@@ -12,6 +12,8 @@ export const parseInstagramWebhookEvents = (payload: any): InstagramAutomationEv
   for (const entry of Array.isArray(payload?.entry) ? payload.entry : []) {
     const accountIgId = String(entry.id || '');
     if (!accountIgId) continue;
+    // Instagram comment webhooks carry no value.timestamp: Meta sends the event time in entry.time.
+    const entryTime = parseTimestamp(entry.time);
     for (const change of Array.isArray(entry.changes) ? entry.changes : []) {
       const value = change?.value;
       if (change?.field !== 'comments' || !value?.id || typeof value.text !== 'string') continue;
@@ -21,7 +23,7 @@ export const parseInstagramWebhookEvents = (payload: any): InstagramAutomationEv
         senderId: value.from?.id ? String(value.from.id) : undefined,
         senderUsername: value.from?.username ? String(value.from.username) : undefined,
         text: value.text, mediaId: value.media?.id ? String(value.media.id) : undefined,
-        commentId: String(value.id), timestamp: parseTimestamp(value.timestamp),
+        commentId: String(value.id), timestamp: parseTimestamp(value.timestamp) ?? entryTime,
       });
     }
     for (const item of Array.isArray(entry.messaging) ? entry.messaging : []) {

@@ -40,6 +40,15 @@ test('Instagram webhook parser maps only inbound comment and text-message events
   assert.equal(events[2].timestamp, 1_790_000_001_000);
 });
 
+test('Instagram comment webhooks without value.timestamp take the event time from entry.time', () => {
+  const [event] = parseInstagramWebhookEvents({ object: 'instagram', entry: [{
+    id: 'ig-account-1', time: 1_790_000_000,
+    changes: [{ field: 'comments', value: { id: 'comment-2', text: 'App', from: { id: 'person-1', username: 'ana' }, media: { id: 'media-1', media_product_type: 'REELS' } } }],
+  }] });
+  assert.equal(event.commentId, 'comment-2');
+  assert.equal(event.timestamp, 1_790_000_000_000);
+});
+
 test('AI automation reply output requires an escalation decision and reason', () => {
   const safe = { response: 'Oi! Posso ajudar.', shouldEscalate: false, reason: '' };
   assert.deepEqual(validateAiOutput('automation-reply', safe), safe);
