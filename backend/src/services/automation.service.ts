@@ -5,7 +5,7 @@ import { getAiCredentials, getDecryptedToken } from './instagram/auth.service';
 import { verifyFacebookPageLink } from './instagram/facebook-link.service';
 import { isInstagramLoginTokenValue } from './instagram/instagram-login-capabilities';
 import { graphPost } from '../utils/instagram-api';
-import { ConflictError, NotFoundError, ValidationError } from '../utils/errors';
+import { ConflictError, InstagramApiError, NotFoundError, ValidationError } from '../utils/errors';
 import { automationAiFailureReason, buildConversationHistory, conversationIntent, hasKeywordMatch, matchesEvent, validMessageWindow } from './automation-logic';
 import { accountScope, automationDb as prisma, automationPermissions, ownedAutomationAccount, permissionCapabilities, sendAutomationResponse, ThreadsAutomationError, type Platform, isPublicReplyPlatform, replyLimit } from './automation-platform';
 import { conversationKey, withConversationLock } from './automation-lock';
@@ -22,6 +22,42 @@ const permissionsCache = new Map<string, { expiresAt: number; grantedPermissions
 const findAgent = (accountId: string, platform: Platform) => prisma.instagramAgentSettings.findFirst({ where: accountScope(accountId, platform) });
 const diagnostic = (error: unknown) => error instanceof ValidationError || error instanceof NotFoundError || error instanceof ConflictError || error instanceof ThreadsAutomationError
   ? truncateText(error.message, 500) : 'Não foi possível concluir a operação com o provedor. Confira a conexão; não repetimos envios de resultado incerto.';
+
+// A 4xx with a Meta error code means Meta refused the request: nothing was sent.
+const privateReplyRejection = (error: unknown) => {
+  if (!(error instanceof InstagramApiError) || error.statusCode < 400 || error.statusCode >= 500 || error.metaCode === undefined) return null;
+  if (error.metaCode === 200 && /disabled access to Instagram Direct/i.test(error.metaMessage || '')) {
+    return 'A conta do Instagram está com o acesso de ferramentas externas às mensagens desligado. No app do Instagram: Configurações > Mensagens e respostas ao story > Controles de mensagens > Ferramentas conectadas > ative "Permitir acesso às mensagens". Depois reenvie o Direct.';
+  }
+  return truncateText(`A Meta recusou o Direct${error.metaMessage ? `: ${error.metaMessage}` : '.'}`, 500);
+};
+const STALE_PRIVATE_REPLY_CLAIM_MS = 10 * 60_000;
+// One private reply per comment. The claim row (unique per comment) is taken before calling Meta, so two
+// attempts never race. A refusal releases it as REJECTED; a resend may also take over a SENDING claim left
+// by a failed attempt more than 10 minutes ago (Meta itself accepts only one private reply per comment).
+async function sendPrivateCommentReply(account: { id: string; externalId: string }, commentId: string, text: string, assertLease: () => Promise<void>, resend = false) {
+  const where = { accountId_commentId: { accountId: account.id, commentId } };
+  try {
+    await prisma.privateReplyClaim.create({ data: { accountId: account.id, commentId, status: 'SENDING' } });
+  } catch (error) {
+    if ((error as { code?: string })?.code !== 'P2002') throw error;
+    const taken = resend ? await prisma.privateReplyClaim.updateMany({ where: { accountId: account.id, commentId, OR: [{ status: 'REJECTED' },
+      { status: 'SENDING', updatedAt: { lt: new Date(Date.now() - STALE_PRIVATE_REPLY_CLAIM_MS) } }] }, data: { status: 'SENDING' } }) : { count: 0 };
+    if (taken.count !== 1) throw new ConflictError('Já houve uma tentativa de Direct para este comentário. Confira o Direct antes de reenviar.');
+  }
+  await assertLease();
+  let result;
+  try {
+    result = await graphPost(`/${account.externalId}/messages`, await getDecryptedToken(account.id), { recipient: { comment_id: commentId }, message: { text } });
+  } catch (error) {
+    const rejection = privateReplyRejection(error);
+    if (rejection) { await prisma.privateReplyClaim.update({ where, data: { status: 'REJECTED' } }); throw new ValidationError(rejection); }
+    throw error;
+  }
+  if (!result.message_id && !result.id) throw new ValidationError('A Meta não confirmou o envio privado. Confira a conversa antes de tentar novamente.');
+  await prisma.privateReplyClaim.update({ where, data: { status: 'SENT' } });
+  return String(result.message_id || result.id);
+}
 
 export const getAutomationStatus = async (userId: string, accountId: string, refreshPermissions = false, platform: Platform = 'INSTAGRAM') => {
   const account = await ownedAutomationAccount(userId, accountId, platform);
@@ -303,12 +339,8 @@ export const processInstagramAutomationEvent = async (event: InstagramAutomation
       if (isComment && event.commentId && rule.replyMode === 'TEMPLATE' && rule.privateCommentReply) {
         if (platform !== 'INSTAGRAM' || !capabilities.canAutomateMessages) throw new ValidationError('Permissão para resposta privada ao comentário não concedida.');
         if (!event.timestamp || Date.now() - event.timestamp > 7 * 86400_000) throw new ValidationError('Resposta privada ao comentário fora da janela permitida ou sem horário verificável.');
-        await prisma.privateReplyClaim.create({ data: { accountId: account.id, commentId: event.commentId, status: 'SENDING' } });
-        await assertLease();
-        const result = await graphPost(`/${account.externalId}/messages`, await getDecryptedToken(account.id), { recipient: { comment_id: event.commentId }, message: { text: rule.privateCommentReply } });
-        if (!result.message_id && !result.id) throw new ValidationError('A Meta não confirmou o envio privado. Confira a conversa antes de tentar novamente.');
+        await sendPrivateCommentReply(account, event.commentId, rule.privateCommentReply, assertLease);
         privateReplySent = true;
-        await prisma.privateReplyClaim.update({ where: { accountId_commentId: { accountId: account.id, commentId: event.commentId } }, data: { status: 'SENT' } });
       }
       if (!isComment) { providerMessageId = await sendAutomationResponse(account, { senderId: event.senderId }, response); privateReplySent = true; }
       await update({ status: publicReplySent || privateReplySent ? 'SENT' : 'SKIPPED', responseText: response, publicReplySent, privateReplySent, providerMessageId });
@@ -384,20 +416,10 @@ export const retryPrivateCommentReply = async (userId: string, accountId: string
       if (conversation.state === 'STOPPED') throw new ValidationError('A pessoa pediu para não receber respostas.');
     }
     try {
-      // The claim row is unique per comment, so a second attempt (or an uncertain earlier one) never sends twice.
-      await prisma.privateReplyClaim.create({ data: { accountId: account.id, commentId: execution.commentId!, status: 'SENDING' } });
-    } catch (error) {
-      if ((error as { code?: string })?.code === 'P2002') throw new ConflictError('Já houve uma tentativa de Direct para este comentário. Confira o Direct antes de reenviar.');
-      throw error;
-    }
-    await assertLease();
-    try {
-      const result = await graphPost(`/${account.externalId}/messages`, await getDecryptedToken(account.id), { recipient: { comment_id: execution.commentId }, message: { text } });
-      if (!result.message_id && !result.id) throw new ValidationError('A Meta não confirmou o envio privado. Confira a conversa antes de tentar novamente.');
-      await prisma.privateReplyClaim.update({ where: { accountId_commentId: { accountId: account.id, commentId: execution.commentId! } }, data: { status: 'SENT' } });
+      const messageId = await sendPrivateCommentReply(account, execution.commentId!, text, assertLease, true);
       await prisma.automationExecution.update({ where: { id: execution.id }, data: { status: 'SENT', privateReplySent: true, error: null } });
       if (execution.conversationId) await prisma.automationConversation.updateMany({ where: { id: execution.conversationId, state: 'HUMAN' }, data: { state: 'BOT', stateReason: null } });
-      return { sent: true, messageId: String(result.message_id || result.id) };
+      return { sent: true, messageId };
     } catch (error) {
       await prisma.automationExecution.update({ where: { id: execution.id }, data: { error: diagnostic(error) } });
       throw new ValidationError(diagnostic(error));

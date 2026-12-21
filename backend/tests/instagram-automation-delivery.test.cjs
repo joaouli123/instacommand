@@ -1,7 +1,7 @@
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 let account, scopes, linkedIgId, rules, writes, executions, review, claimCount, statusQueries, permissionError;
-let agent, aiCalls, aiResult, aiError, conversations;
+let agent, aiCalls, aiResult, aiError, conversations, claims, graphError;
 const { createHash } = require('node:crypto');
 require.cache[require.resolve('../dist/services/automation-lock')] = { exports: {
   conversationKey: (...values) => createHash('sha256').update(JSON.stringify(values)).digest('hex'),
@@ -17,7 +17,14 @@ require.cache[require.resolve('@prisma/client')] = { exports: { PrismaClient: cl
   };
   socialAutomation = { findMany: async () => rules, findFirst: async ({ where }) => rules.find(item => item.id === where.id) };
   instagramAgentSettings = { findUnique: async () => agent, findFirst: async () => agent };
-  privateReplyClaim = { create: async () => ({}), update: async () => ({}) };
+  privateReplyClaim = {
+    create: async ({ data }) => { if (claims.some(item => item.commentId === data.commentId)) throw { code: 'P2002' }; claims.push({ ...data, updatedAt: new Date() }); return {}; },
+    update: async ({ where, data }) => Object.assign(claims.find(item => item.commentId === where.accountId_commentId.commentId), data),
+    updateMany: async ({ where, data }) => {
+      const found = claims.filter(item => item.commentId === where.commentId && where.OR.some(rule => rule.status === item.status && (!rule.updatedAt || item.updatedAt < rule.updatedAt.lt)));
+      found.forEach(item => Object.assign(item, data, { updatedAt: new Date() })); return { count: found.length };
+    },
+  };
   automationConversation = {
     upsert: async ({ where, create, update }) => {
       let item = conversations.find(value => value.scopeKey === where.scopeKey);
@@ -65,7 +72,7 @@ require.cache[require.resolve('../dist/services/instagram/auth.service')] = { ex
 } };
 require.cache[require.resolve('../dist/utils/instagram-api')] = { exports: {
   graphGet: async path => ({ id: path.slice(1), instagram_business_account: { id: linkedIgId } }),
-  graphPost: async (path, token, params) => { writes.push({ path, token, params }); return { message_id: 'accepted' }; },
+  graphPost: async (path, token, params) => { if (graphError) throw graphError; writes.push({ path, token, params }); return { message_id: 'accepted' }; },
 } };
 const { processInstagramAutomationEvent, sendReviewedAutomationReply, getAutomationStatus, retryPrivateCommentReply } = require('../dist/services/automation.service');
 const dm = () => ({ accountIgId: 'ig-456', eventKey: 'dm-1', type: 'MESSAGE_ANY', senderId: 'scoped-sender', text: 'Olá', timestamp: Date.now() });
@@ -76,7 +83,7 @@ beforeEach(() => {
   linkedIgId = 'ig-456';
   rules = [{ id: 'rule', trigger: 'MESSAGE_ANY', keywords: [], replyMode: 'TEMPLATE', directMessageReply: 'Resposta de teste' }];
   writes = []; executions = []; conversations = []; review = null; claimCount = 1; statusQueries = []; permissionError = null;
-  agent = null; aiCalls = []; aiError = null;
+  agent = null; aiCalls = []; aiError = null; claims = []; graphError = null;
   aiResult = { response: 'Resposta fictícia gerada pela IA.', shouldEscalate: false, reason: '' };
 });
 
@@ -194,6 +201,30 @@ test('a failed comment Direct can be resent once, with the rule text, within 7 d
   await assert.rejects(retryPrivateCommentReply('owner', 'account', 'failed'), /7 dias/);
   review = { ...failed(), status: 'SENT' };
   await assert.rejects(retryPrivateCommentReply('owner', 'account', 'failed'), /falhou/);
+  assert.equal(writes.length, 1);
+});
+
+test('a Meta refusal releases the comment so the Direct can be resent, and explains the fix', async () => {
+  const { InstagramApiError } = require('../dist/utils/errors');
+  rules = [{ id: 'rule', trigger: 'COMMENT_KEYWORD', keywords: ['app'], replyMode: 'TEMPLATE', privateCommentReply: 'Link da demo' }];
+  review = { id: 'failed', status: 'FAILED', eventType: 'COMMENT_ANY', commentId: 'comment-1', automationId: 'rule', privateReplySent: false, eventAt: new Date(), senderId: 'scoped-sender' };
+  graphError = new InstagramApiError('rejected', 403, { metaCode: 200, metaMessage: '(#200) The account owner has disabled access to Instagram Direct Messaging Outside of Instagram App.' });
+  await assert.rejects(retryPrivateCommentReply('owner', 'account', 'failed'), /Permitir acesso às mensagens/);
+  assert.equal(claims[0].status, 'REJECTED');
+  graphError = null;
+  assert.equal((await retryPrivateCommentReply('owner', 'account', 'failed')).sent, true);
+  assert.equal(claims[0].status, 'SENT');
+  assert.equal(writes.length, 1);
+});
+
+test('a resend never takes over a recent in-flight claim, only a stale one', async () => {
+  rules = [{ id: 'rule', trigger: 'COMMENT_KEYWORD', keywords: ['app'], replyMode: 'TEMPLATE', privateCommentReply: 'Link da demo' }];
+  review = { id: 'failed', status: 'FAILED', eventType: 'COMMENT_ANY', commentId: 'comment-1', automationId: 'rule', privateReplySent: false, eventAt: new Date(), senderId: 'scoped-sender' };
+  claims = [{ commentId: 'comment-1', status: 'SENDING', updatedAt: new Date() }];
+  await assert.rejects(retryPrivateCommentReply('owner', 'account', 'failed'), /Já houve uma tentativa/);
+  assert.equal(writes.length, 0);
+  claims[0].updatedAt = new Date(Date.now() - 11 * 60_000);
+  assert.equal((await retryPrivateCommentReply('owner', 'account', 'failed')).sent, true);
   assert.equal(writes.length, 1);
 });
 
