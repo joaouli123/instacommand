@@ -1,7 +1,7 @@
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 let account, scopes, linkedIgId, rules, writes, executions, review, claimCount, statusQueries, permissionError;
-let agent, aiCalls, aiResult, aiError, conversations, claims, graphError;
+let agent, aiCalls, aiResult, aiError, conversations, claims, graphError, token;
 const { createHash } = require('node:crypto');
 require.cache[require.resolve('../dist/services/automation-lock')] = { exports: {
   conversationKey: (...values) => createHash('sha256').update(JSON.stringify(values)).digest('hex'),
@@ -66,7 +66,7 @@ require.cache[require.resolve('../dist/services/ai.service')] = { exports: {
   },
 } };
 require.cache[require.resolve('../dist/services/instagram/auth.service')] = { exports: {
-  getDecryptedToken: async () => 'test-page-token',
+  getDecryptedToken: async () => token,
   getInstagramGrantedPermissions: async () => { if (permissionError) throw permissionError; return scopes; },
   getAiCredentials: async userId => { assert.equal(userId, 'owner'); return { apiKey: 'fixture-ai-key', model: 'fixture-model', source: 'workspace' }; },
 } };
@@ -83,7 +83,7 @@ beforeEach(() => {
   linkedIgId = 'ig-456';
   rules = [{ id: 'rule', trigger: 'MESSAGE_ANY', keywords: [], replyMode: 'TEMPLATE', directMessageReply: 'Resposta de teste' }];
   writes = []; executions = []; conversations = []; review = null; claimCount = 1; statusQueries = []; permissionError = null;
-  agent = null; aiCalls = []; aiError = null; claims = []; graphError = null;
+  agent = null; aiCalls = []; aiError = null; claims = []; graphError = null; token = 'test-page-token';
   aiResult = { response: 'Resposta fictícia gerada pela IA.', shouldEscalate: false, reason: '' };
 });
 
@@ -179,12 +179,20 @@ test('missing or mismatched linked Page never sends a DM', async () => {
   assert.equal(writes.length, 0);
 });
 
-test('private replies to comments retain the distinct Instagram-user endpoint', async () => {
+test('private replies to comments go through the verified linked Page, like a regular Direct', async () => {
+  rules = [{ id: 'rule', trigger: 'COMMENT_ANY', keywords: [], replyMode: 'TEMPLATE', privateCommentReply: 'Resposta privada' }];
+  await processInstagramAutomationEvent({ ...dm(), type: 'COMMENT_ANY', commentId: 'comment-789' });
+  assert.equal(writes[0].path, '/page-123/messages');
+  assert.deepEqual(writes[0].params.recipient, { comment_id: 'comment-789' });
+  assert.equal(writes[0].params.messaging_type, undefined);
+});
+
+test('Instagram Login accounts send the comment Direct as the professional account', async () => {
+  token = 'IGtest-login-token';
   rules = [{ id: 'rule', trigger: 'COMMENT_ANY', keywords: [], replyMode: 'TEMPLATE', privateCommentReply: 'Resposta privada' }];
   await processInstagramAutomationEvent({ ...dm(), type: 'COMMENT_ANY', commentId: 'comment-789' });
   assert.equal(writes[0].path, '/ig-456/messages');
   assert.deepEqual(writes[0].params.recipient, { comment_id: 'comment-789' });
-  assert.equal(writes[0].params.messaging_type, undefined);
 });
 
 test('a failed comment Direct can be resent once, with the rule text, within 7 days', async () => {
@@ -192,7 +200,7 @@ test('a failed comment Direct can be resent once, with the rule text, within 7 d
   const failed = () => ({ id: 'failed', status: 'FAILED', eventType: 'COMMENT_ANY', commentId: 'comment-1', automationId: 'rule', privateReplySent: false, publicReplySent: true, eventAt: new Date(), senderId: 'scoped-sender' });
   review = failed();
   assert.deepEqual(await retryPrivateCommentReply('owner', 'account', 'failed'), { sent: true, messageId: 'accepted' });
-  assert.equal(writes[0].path, '/ig-456/messages');
+  assert.equal(writes[0].path, '/page-123/messages');
   assert.deepEqual(writes[0].params, { recipient: { comment_id: 'comment-1' }, message: { text: 'Link da demo' } });
   assert.equal(review.status, 'SENT');
   assert.equal(review.privateReplySent, true);

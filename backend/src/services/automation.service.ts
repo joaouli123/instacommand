@@ -35,7 +35,18 @@ const STALE_PRIVATE_REPLY_CLAIM_MS = 10 * 60_000;
 // One private reply per comment. The claim row (unique per comment) is taken before calling Meta, so two
 // attempts never race. A refusal releases it as REJECTED; a resend may also take over a SENDING claim left
 // by a failed attempt more than 10 minutes ago (Meta itself accepts only one private reply per comment).
-async function sendPrivateCommentReply(account: { id: string; externalId: string }, commentId: string, text: string, assertLease: () => Promise<void>, resend = false) {
+async function sendPrivateCommentReply(account: { id: string; pageId?: string; igUserId?: string | null }, commentId: string, text: string, assertLease: () => Promise<void>, resend = false) {
+  // Same sender as a regular Direct: Instagram Login sends as the professional account (graph.instagram.com);
+  // Facebook Login sends through the verified linked Page. The IG id with a Page token is refused by Meta (#200).
+  const token = await getDecryptedToken(account.id);
+  let sender: string;
+  if (isInstagramLoginTokenValue(token)) {
+    if (!account.igUserId) throw new ValidationError('Conta do Instagram sem identificador. Reconecte a conta.');
+    sender = account.igUserId;
+  } else {
+    if (!account.pageId) throw new ValidationError('A conta não tem Página do Facebook vinculada para enviar o Direct.');
+    sender = (await verifyFacebookPageLink(account.pageId, account.igUserId || '', token)).id;
+  }
   const where = { accountId_commentId: { accountId: account.id, commentId } };
   try {
     await prisma.privateReplyClaim.create({ data: { accountId: account.id, commentId, status: 'SENDING' } });
@@ -48,7 +59,7 @@ async function sendPrivateCommentReply(account: { id: string; externalId: string
   await assertLease();
   let result;
   try {
-    result = await graphPost(`/${account.externalId}/messages`, await getDecryptedToken(account.id), { recipient: { comment_id: commentId }, message: { text } });
+    result = await graphPost(`/${sender}/messages`, token, { recipient: { comment_id: commentId }, message: { text } });
   } catch (error) {
     const rejection = privateReplyRejection(error);
     if (rejection) { await prisma.privateReplyClaim.update({ where, data: { status: 'REJECTED' } }); throw new ValidationError(rejection); }
