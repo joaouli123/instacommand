@@ -6,7 +6,7 @@ import { verifyFacebookPageLink } from './instagram/facebook-link.service';
 import { isInstagramLoginTokenValue } from './instagram/instagram-login-capabilities';
 import { graphPost } from '../utils/instagram-api';
 import { ConflictError, InstagramApiError, NotFoundError, ValidationError } from '../utils/errors';
-import { automationAiFailureReason, buildConversationHistory, conversationIntent, hasKeywordMatch, isAddressedToSomeoneElse, matchesEvent, prefersConversation, validMessageWindow } from './automation-logic';
+import { automationAiFailureReason, buildConversationHistory, conversationIntent, hasKeywordMatch, isAddressedToSomeoneElse, isTransientAiFailure, matchesEvent, prefersConversation, validMessageWindow, withAiRetry } from './automation-logic';
 import { accountScope, automationDb as prisma, automationPermissions, ownedAutomationAccount, permissionCapabilities, sendAutomationResponse, ThreadsAutomationError, type Platform, isPublicReplyPlatform, replyLimit } from './automation-platform';
 import { conversationKey, withConversationLock } from './automation-lock';
 import { truncateText } from '../utils/safe-text';
@@ -333,14 +333,20 @@ export const processInstagramAutomationEvent = async (event: InstagramAutomation
         id: { not: execution.id }, eventAt: { gte: memorySince, lte: execution.eventAt },
         ...(isComment ? { publicReplySent: true } : {}) }, orderBy: { eventAt: 'desc' }, take: 20 }) : [];
       try {
-        const generated = await generateAgentReply(account.userId, platform, agent, { text: event.text || '', kind: isComment ? 'PUBLIC' : 'DIRECT',
+        const input: AgentReplyInput = { text: event.text || '', kind: isComment ? 'PUBLIC' : 'DIRECT',
           username: event.senderUsername || '', history: buildConversationHistory(previous),
-          postCaption: isComment && platform === 'INSTAGRAM' ? await commentedPostCaption(account.id, event.mediaId) : '' });
+          postCaption: isComment && platform === 'INSTAGRAM' ? await commentedPostCaption(account.id, event.mediaId) : '' };
+        const generated = await withAiRetry(() => generateAgentReply(account.userId, platform, agent, input));
         response = generated.response;
         if (generated.shouldEscalate) { await handoff(`Revisão humana recomendada: ${generated.reason}`, agent.fallback); return; }
         if (!agent.autoSend) { await handoff('Resposta gerada. Envio automático desativado: revise antes de enviar.', response); return; }
         if ([...response].length > replyLimit(platform)) { await handoff('A resposta gerada ultrapassou o limite desta rede. Revise o texto.', truncateText(response, 1000)); return; }
-      } catch (error) { await handoff(automationAiFailureReason(error)); return; }
+      } catch (error) {
+        const reason = automationAiFailureReason(error);
+        // A provider hiccup is not a reason to retire the assistant: this message waits for review and the next one is answered.
+        if (isTransientAiFailure(error)) { await update({ status: 'NEEDS_REVIEW', responseText: null, error: reason }); return; }
+        await handoff(reason); return;
+      }
     }
     if (!response) { await update({ status: 'SKIPPED', error: 'Esta regra não tem uma resposta configurada.' }); return; }
     let publicReplySent = false, privateReplySent = false;

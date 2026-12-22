@@ -43,6 +43,23 @@ export const automationAiFailureReason = (error: unknown): string => {
   return 'A IA não gerou uma resposta segura. Revise manualmente.';
 };
 
+// The provider was busy, over its per-minute quota or slow, or returned a malformed answer: trying again may work.
+export const isTransientAiFailure = (error: unknown): boolean => {
+  const status = error && typeof error === 'object' && 'statusCode' in error ? error.statusCode : null;
+  return status === 429 || status === 502 || status === 504;
+};
+
+export const AI_RETRY_DELAYS_MS = [4_000, 15_000];
+export async function withAiRetry<T>(run: () => Promise<T>, delays = AI_RETRY_DELAYS_MS, wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try { return await run(); }
+    catch (error) {
+      if (attempt >= delays.length || !isTransientAiFailure(error)) throw error;
+      await wait(delays[attempt]);
+    }
+  }
+}
+
 export const conversationIntent = (text: string): 'STOPPED' | 'HUMAN' | null => {
   const normalized = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[.!?]+$/g, '');
   if (/^(stop|parar|pare|cancelar mensagens|sair|nao me envie mais mensagens|nao quero mais mensagens|pare de responder)$/.test(normalized)) return 'STOPPED';

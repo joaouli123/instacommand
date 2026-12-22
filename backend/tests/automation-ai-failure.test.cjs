@@ -25,3 +25,17 @@ test('unknown AI failures keep safe handoff and never expose data',()=>{
     assert.equal(automationAiFailureReason(error),'A IA não gerou uma resposta segura. Revise manualmente.');
   }
 });
+
+const {isTransientAiFailure,withAiRetry}=require('../dist/services/automation-logic');
+test('busy provider is retried and the reply still goes out',async()=>{
+  const waits=[];let calls=0;
+  const result=await withAiRetry(async()=>{calls+=1;if(calls<3)throw fail(calls===1?429:502,'busy');return 'ok';},[4,15],async ms=>{waits.push(ms);});
+  assert.equal(result,'ok');assert.equal(calls,3);assert.deepEqual(waits,[4,15]);
+});
+test('retry stops after the last delay and never repeats a configuration error',async()=>{
+  let calls=0;const wait=async()=>{};
+  await assert.rejects(withAiRetry(async()=>{calls+=1;throw fail(429,'quota');},[1,1],wait));assert.equal(calls,3);
+  calls=0;await assert.rejects(withAiRetry(async()=>{calls+=1;throw fail(400,'bad key');},[1,1],wait));assert.equal(calls,1);
+  for(const status of [400,401,403,503])assert.equal(isTransientAiFailure(fail(status,'x')),false);
+  for(const status of [429,502,504])assert.equal(isTransientAiFailure(fail(status,'x')),true);
+});
