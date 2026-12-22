@@ -6,7 +6,7 @@ import { verifyFacebookPageLink } from './instagram/facebook-link.service';
 import { isInstagramLoginTokenValue } from './instagram/instagram-login-capabilities';
 import { graphPost } from '../utils/instagram-api';
 import { ConflictError, InstagramApiError, NotFoundError, ValidationError } from '../utils/errors';
-import { automationAiFailureReason, buildConversationHistory, conversationIntent, hasKeywordMatch, matchesEvent, validMessageWindow } from './automation-logic';
+import { automationAiFailureReason, buildConversationHistory, conversationIntent, hasKeywordMatch, isAddressedToSomeoneElse, matchesEvent, prefersConversation, validMessageWindow } from './automation-logic';
 import { accountScope, automationDb as prisma, automationPermissions, ownedAutomationAccount, permissionCapabilities, sendAutomationResponse, ThreadsAutomationError, type Platform, isPublicReplyPlatform, replyLimit } from './automation-platform';
 import { conversationKey, withConversationLock } from './automation-lock';
 import { truncateText } from '../utils/safe-text';
@@ -20,6 +20,29 @@ const permissionsCache = new Map<string, { expiresAt: number; grantedPermissions
 // One assistant per account and network. Looked up by the account scope rather than a unique key,
 // so adding a network never needs a new unique index (db push refuses those without data-loss approval).
 const findAgent = (accountId: string, platform: Platform) => prisma.instagramAgentSettings.findFirst({ where: accountScope(accountId, platform) });
+type AgentReplyInput = { text: string; kind: 'PUBLIC' | 'DIRECT'; username?: string; postCaption?: string; history?: ReturnType<typeof buildConversationHistory> };
+const generateAgentReply = async (userId: string, platform: Platform, agent: { tone: string; instructions: string; knowledgeBase: string }, input: AgentReplyInput) =>
+  await generateAiContent({ mode: 'automation-reply', comment: input.text, context: {
+    platform, conversationKind: input.kind, username: input.username || '', tone: agent.tone, instructions: agent.instructions,
+    knowledgeBase: agent.knowledgeBase, postCaption: input.postCaption || '', history: input.history || [], maxReplyCharacters: replyLimit(platform),
+  } }, await getAiCredentials(userId)) as { response: string; shouldEscalate: boolean; reason: string };
+// What the post is about, so the assistant understands a short comment. Optional: the reply works without it.
+const commentedPostCaption = async (accountId: string, mediaId?: string) => {
+  if (!mediaId) return '';
+  try {
+    const { graphGet } = require('../utils/instagram-api') as typeof import('../utils/instagram-api');
+    const media = await graphGet(`/${mediaId}`, await getDecryptedToken(accountId), { fields: 'caption' });
+    return typeof media?.caption === 'string' ? truncateText(media.caption, 1500) : '';
+  } catch { return ''; }
+};
+// Shows what the assistant would answer. Nothing is sent or stored.
+export const previewAgentReply = async (userId: string, data: { accountId: string; platform?: Platform; text: string; kind: 'PUBLIC' | 'DIRECT'; postCaption?: string }) => {
+  const platform = data.platform || 'INSTAGRAM';
+  await ownedAutomationAccount(userId, data.accountId, platform);
+  const agent = await findAgent(data.accountId, platform);
+  if (!agent) throw new ValidationError('Configure o agente antes de testar.');
+  return generateAgentReply(userId, platform, agent, data);
+};
 const diagnostic = (error: unknown) => error instanceof ValidationError || error instanceof NotFoundError || error instanceof ConflictError || error instanceof ThreadsAutomationError
   ? truncateText(error.message, 500) : 'Não foi possível concluir a operação com o provedor. Confira a conexão; não repetimos envios de resultado incerto.';
 
@@ -280,9 +303,14 @@ export const processInstagramAutomationEvent = async (event: InstagramAutomation
     const candidates = rules.filter(rule => matchesEvent(rule.trigger, event.type) && (!rule.enabledAt || execution.eventAt >= rule.enabledAt));
     const direct = candidates.filter(rule => hasKeywordMatch(rule, event.text || '')).sort((a, b) => Number(b.trigger.endsWith('_KEYWORD')) - Number(a.trigger.endsWith('_KEYWORD')));
     const continuation = !isComment && execution.eventAt.getTime() - previousInboundAt.getTime() < 24 * 3600_000 && candidates.find(rule => rule.id === conversation.continuationRuleId && rule.continueConversation && rule.replyMode === 'AI');
-    const rule = direct.find(rule => rule.trigger.endsWith('_KEYWORD')) || continuation || direct[0];
+    const catchAllAi = isComment ? direct.find(rule => rule.trigger === 'COMMENT_ANY' && rule.replyMode === 'AI') : undefined;
+    const rule = (catchAllAi && prefersConversation(event.text || '') ? catchAllAi : undefined)
+      || direct.find(rule => rule.trigger.endsWith('_KEYWORD')) || continuation || direct[0];
     // A direct message no rule answers waits in the inbox for a person to reply from the app.
     if (!rule) { await update(isComment ? { status: 'SKIPPED', error: 'Nenhuma regra ativa correspondeu ao evento.' } : { status: 'NEEDS_REVIEW', error: 'Nenhuma regra respondeu: aguardando resposta manual.' }); return; }
+    if (isComment && platform === 'INSTAGRAM' && rule === catchAllAi && isAddressedToSomeoneElse(event.text || '', account.username)) {
+      await update({ status: 'SKIPPED', error: 'Conversa entre seguidores: o comentário responde a outra pessoa.' }); return;
+    }
     await update({ status: 'PROCESSING', automationId: rule.id });
     let scopes: string[];
     try { scopes = await automationPermissions(account); }
@@ -305,10 +333,9 @@ export const processInstagramAutomationEvent = async (event: InstagramAutomation
         id: { not: execution.id }, eventAt: { gte: memorySince, lte: execution.eventAt },
         ...(isComment ? { publicReplySent: true } : {}) }, orderBy: { eventAt: 'desc' }, take: 20 }) : [];
       try {
-        const generated = await generateAiContent({ mode: 'automation-reply', comment: event.text || '', context: {
-          platform, conversationKind: conversation.kind, username: event.senderUsername || '', tone: agent.tone, instructions: agent.instructions,
-          knowledgeBase: agent.knowledgeBase, history: buildConversationHistory(previous), maxReplyCharacters: replyLimit(platform),
-        } }, await getAiCredentials(account.userId)) as { response: string; shouldEscalate: boolean; reason: string };
+        const generated = await generateAgentReply(account.userId, platform, agent, { text: event.text || '', kind: isComment ? 'PUBLIC' : 'DIRECT',
+          username: event.senderUsername || '', history: buildConversationHistory(previous),
+          postCaption: isComment && platform === 'INSTAGRAM' ? await commentedPostCaption(account.id, event.mediaId) : '' });
         response = generated.response;
         if (generated.shouldEscalate) { await handoff(`Revisão humana recomendada: ${generated.reason}`, agent.fallback); return; }
         if (!agent.autoSend) { await handoff('Resposta gerada. Envio automático desativado: revise antes de enviar.', response); return; }

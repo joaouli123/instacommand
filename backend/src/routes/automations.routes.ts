@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import {
   createAutomation, deleteAutomation, deleteAutomationTemplate, getAutomationStatus,
-  getAutomationWorkspace, saveAgentSettings, saveAutomationTemplate, sendReviewedAutomationReply, retryPrivateCommentReply,
+  getAutomationWorkspace, previewAgentReply, saveAgentSettings, saveAutomationTemplate, sendReviewedAutomationReply, retryPrivateCommentReply,
   subscribeInstagramAccountToWebhooks, updateAutomation,
   getAutomationConversation, setConversationState, clearConversationMemory,
 } from '../services/automation.service';
@@ -37,6 +37,10 @@ const agentSchema = z.object({
   tone: z.string().trim().min(2).max(200), instructions: z.string().trim().max(2000),
   knowledgeBase: z.string().trim().max(8000), fallback: z.string().trim().min(1).max(1000),
 });
+const agentPreviewSchema = z.object({
+  accountId: z.string().uuid(), platform: platformSchema.optional(), kind: z.enum(['PUBLIC', 'DIRECT']).default('PUBLIC'),
+  text: z.string().trim().min(1).max(2000), postCaption: z.string().trim().max(2200).optional(),
+});
 
 router.get('/', async (req: AuthRequest, res, next) => {
   try {
@@ -60,6 +64,11 @@ router.post('/', async (req: AuthRequest, res, next) => {
 // Keep named endpoints before /:id so "agent" is not parsed as a rule ID.
 router.put('/agent', async (req: AuthRequest, res, next) => {
   try { res.json(await saveAgentSettings(req.user!.id, agentSchema.parse(req.body))); }
+  catch (error) { next(error); }
+});
+
+router.post('/agent/preview', async (req: AuthRequest, res, next) => {
+  try { res.json(await previewAgentReply(req.user!.id, agentPreviewSchema.parse(req.body))); }
   catch (error) { next(error); }
 });
 

@@ -2,12 +2,15 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { validateAiOutput } = require('../dist/services/ai-output');
 const { parseInstagramWebhookEvents } = require('../dist/services/instagram-webhook-parser');
-const { hasKeywordMatch, matchesEvent } = require('../dist/services/automation-logic');
+const { hasKeywordMatch, isAddressedToSomeoneElse, matchesEvent, prefersConversation } = require('../dist/services/automation-logic');
 
-test('automation matching is case-insensitive, keyword bounded by substring, and network-specific', () => {
+test('automation matching is case-insensitive, keywords match whole words, and network-specific', () => {
   assert.equal(hasKeywordMatch({ trigger: 'COMMENT_ANY', keywords: [] }, ''), true);
   assert.equal(hasKeywordMatch({ trigger: 'MESSAGE_KEYWORD', keywords: ['preço', 'agenda'] }, 'Qual o PREÇO?'), true);
   assert.equal(hasKeywordMatch({ trigger: 'COMMENT_KEYWORD', keywords: ['orçamento'] }, 'Oi, tudo bem?'), false);
+  const app = { trigger: 'COMMENT_KEYWORD', keywords: ['app', 'eu quero'] };
+  for (const text of ['APP', 'app!', 'quero o app🔥', 'Apps', 'Eu quero 😍']) assert.equal(hasKeywordMatch(app, text), true, text);
+  for (const text of ['me chama no whatsapp', 'aplicativo ruim', 'apprender', '']) assert.equal(hasKeywordMatch(app, text), false, text);
   assert.equal(matchesEvent('COMMENT_KEYWORD', 'COMMENT_ANY'), true);
   assert.equal(matchesEvent('MESSAGE_ANY', 'COMMENT_ANY'), false);
 });
@@ -54,4 +57,13 @@ test('AI automation reply output requires an escalation decision and reason', ()
   assert.deepEqual(validateAiOutput('automation-reply', safe), safe);
   assert.throws(() => validateAiOutput('automation-reply', { response: 'Oi', shouldEscalate: 'no', reason: '' }));
   assert.throws(() => validateAiOutput('automation-reply', { response: '', shouldEscalate: false, reason: '' }));
+});
+
+test('long comments prefer a conversation and replies between followers are recognised', () => {
+  assert.equal(prefersConversation('Quero o app'), false);
+  assert.equal(prefersConversation('quem acha ruim que crie um app e invista em divulgação para ver'), true);
+  assert.equal(isAddressedToSomeoneElse('@fulano concordo', 'ux.move'), true);
+  assert.equal(isAddressedToSomeoneElse('@ux.move não veio nada', 'ux.move'), false);
+  assert.equal(isAddressedToSomeoneElse('@fulano olha a @UX.Move', 'ux.move'), false);
+  assert.equal(isAddressedToSomeoneElse('gostei', 'ux.move'), false);
 });

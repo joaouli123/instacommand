@@ -5,7 +5,23 @@ export type AutomationRuleMatch = { trigger: AutomationTrigger; keywords: string
 export const hasKeywordMatch = (rule: AutomationRuleMatch, text: string) => {
   if (rule.trigger.endsWith('_ANY')) return true;
   const normalized = text.toLocaleLowerCase('pt-BR');
-  return rule.keywords.some((keyword) => keyword.trim() && normalized.includes(keyword.trim().toLocaleLowerCase('pt-BR')));
+  // Whole words only (plural allowed): the keyword "app" must not fire on "whatsapp".
+  return rule.keywords.some((keyword) => {
+    const wanted = keyword.trim().toLocaleLowerCase('pt-BR');
+    return Boolean(wanted) && new RegExp(`(?<![\\p{L}\\p{N}])${wanted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}s?(?![\\p{L}\\p{N}])`, 'u').test(normalized);
+  });
+};
+
+// Someone answering a keyword call ("comenta APP") writes a few words. A longer comment that merely
+// contains the keyword is a real conversation: when the account has an AI rule for every comment, it answers.
+const KEYWORD_COMMENT_MAX_WORDS = 10;
+export const prefersConversation = (text: string) => text.trim().split(/\s+/).length > KEYWORD_COMMENT_MAX_WORDS;
+
+// "@fulano concordo" is a reply between two followers; the assistant stays out of it.
+export const isAddressedToSomeoneElse = (text: string, ownUsername?: string | null) => {
+  const first = /^\s*@([\p{L}\p{N}._]+)/u.exec(text)?.[1]?.toLowerCase();
+  if (!first || !ownUsername) return false;
+  return !text.toLowerCase().includes(`@${ownUsername.toLowerCase()}`);
 };
 
 export const matchesEvent = (trigger: AutomationTrigger, eventType: AutomationTrigger) =>

@@ -71,10 +71,10 @@ require.cache[require.resolve('../dist/services/instagram/auth.service')] = { ex
   getAiCredentials: async userId => { assert.equal(userId, 'owner'); return { apiKey: 'fixture-ai-key', model: 'fixture-model', source: 'workspace' }; },
 } };
 require.cache[require.resolve('../dist/utils/instagram-api')] = { exports: {
-  graphGet: async path => ({ id: path.slice(1), instagram_business_account: { id: linkedIgId } }),
+  graphGet: async path => ({ id: path.slice(1), instagram_business_account: { id: linkedIgId }, ...(path === '/media-1' ? { caption: 'Legenda do vídeo' } : {}) }),
   graphPost: async (path, token, params) => { if (graphError) throw graphError; writes.push({ path, token, params }); return { message_id: 'accepted' }; },
 } };
-const { processInstagramAutomationEvent, sendReviewedAutomationReply, getAutomationStatus, retryPrivateCommentReply } = require('../dist/services/automation.service');
+const { previewAgentReply, processInstagramAutomationEvent, sendReviewedAutomationReply, getAutomationStatus, retryPrivateCommentReply } = require('../dist/services/automation.service');
 const dm = () => ({ accountIgId: 'ig-456', eventKey: 'dm-1', type: 'MESSAGE_ANY', senderId: 'scoped-sender', text: 'Olá', timestamp: Date.now() });
 
 beforeEach(() => {
@@ -124,6 +124,34 @@ test('a ready-made keyword rule takes priority over a catch-all AI rule without 
   assert.equal(executions[0].automationId, 'fixed-rule');
   assert.equal(writes[0].params.message.text, 'Texto de horário previamente configurado.');
   assert.equal(aiCalls.length, 0);
+});
+
+test('an AI rule for every comment reads the post, leaves short keyword calls to the ready-made rule and skips chats between followers', async () => {
+  enableAi();
+  account.igUsername = 'ux.move';
+  rules = [{ id: 'app-rule', trigger: 'COMMENT_KEYWORD', keywords: ['app'], replyMode: 'TEMPLATE', publicCommentReply: 'Te mandei no Direct!' },
+    { id: 'all-rule', trigger: 'COMMENT_ANY', keywords: [], replyMode: 'AI' }];
+  const comment = (n, text) => ({ accountIgId: 'ig-456', eventKey: `c-${n}`, type: 'COMMENT_ANY', senderId: `person-${n}`, commentId: `${n}`, mediaId: 'media-1', text, timestamp: Date.now() });
+  await processInstagramAutomationEvent(comment(1, 'Cobra e ainda rouba'));
+  assert.equal(executions[0].automationId, 'all-rule');
+  assert.equal(executions[0].publicReplySent, true);
+  assert.equal(aiCalls[0].input.context.postCaption, 'Legenda do vídeo');
+  assert.equal(aiCalls[0].input.context.conversationKind, 'PUBLIC');
+  await processInstagramAutomationEvent(comment(2, 'App'));
+  assert.equal(executions[1].automationId, 'app-rule');
+  await processInstagramAutomationEvent(comment(3, 'quem acha ruim que crie um app e invista em divulgação para ver'));
+  assert.equal(executions[2].automationId, 'all-rule');
+  await processInstagramAutomationEvent(comment(4, '@fulano concordo'));
+  assert.equal(executions[3].status, 'SKIPPED');
+  assert.equal(aiCalls.length, 2);
+  assert.equal(writes.length, 3);
+});
+
+test('previewing the agent never sends or stores anything', async () => {
+  await assert.rejects(previewAgentReply('owner', { accountId: 'account', text: 'Oi', kind: 'PUBLIC' }), /Configure o agente/);
+  enableAi(false);
+  assert.deepEqual(await previewAgentReply('owner', { accountId: 'account', text: 'Oi', kind: 'PUBLIC' }), aiResult);
+  assert.equal(writes.length + executions.length + conversations.length, 0);
 });
 
 test('AI suggestions await review when automatic sending is off', async () => {

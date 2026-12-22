@@ -81,7 +81,7 @@ O catálogo completo, com parâmetros e escopos, é gerado dos próprios schemas
 - **IA do workspace:** `generate_ai_content`, `save_daily_plan_as_drafts`.
 - **Relatórios:** `get_instagram_analytics` (dashboard, profile_report, growth, engagement, top_posts, posts, audience, best_times, content_types, recommendations, access), `get_network_report` (Facebook e Threads).
 - **Comunidade:** `list_comments`, `reply_to_comment`, `delete_comment`.
-- **Automações:** `get_automations`, `get_automation_status`, `create_automation_rule`, `update_automation_rule`, `delete_automation_rule`, `create_automation_template`, `delete_automation_template`, `configure_ai_agent`, `subscribe_automation_webhooks`, `send_reviewed_reply`, `get_conversation`, `set_conversation_state`, `forget_conversation`, `sync_threads_automation`.
+- **Automações:** `get_automations`, `get_automation_status`, `preview_ai_agent_reply`, `create_automation_rule`, `update_automation_rule`, `delete_automation_rule`, `create_automation_template`, `delete_automation_template`, `configure_ai_agent`, `subscribe_automation_webhooks`, `send_reviewed_reply`, `get_conversation`, `set_conversation_state`, `forget_conversation`, `sync_threads_automation`.
 - **Concorrentes e hashtags:** `list_competitors`, `add_competitor`, `refresh_competitor`, `get_competitor_history`, `remove_competitor`, `search_hashtag`, `list_tracked_hashtags`, `track_hashtag`, `untrack_hashtag`.
 - **Notificações e configurações:** `list_notifications`, `mark_notifications_read`, `get_settings`, `update_preferences`, `configure_ai_provider`, `configure_app_credentials`.
 

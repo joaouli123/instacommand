@@ -51,6 +51,7 @@ const writeRules: Rule[] = [
   { methods: ['POST'], pattern: /^\/api\/community\/comments\/[^/]+\/reply$/, requirement: fixed('publish') },
   { methods: ['DELETE'], pattern: /^\/api\/community\/comments\/[^/]+$/, requirement: fixed('publish') },
   { methods: ['PUT'], pattern: /^\/api\/automations\/agent$/, requirement: (_m, body) => ({ scope: body?.enabled === true && body?.autoSend === true ? 'publish' : 'write' }) },
+  { methods: ['POST'], pattern: /^\/api\/automations\/agent\/preview$/, requirement: fixed('write') },
   { methods: ['POST'], pattern: /^\/api\/automations\/templates$/, requirement: fixed('write') },
   { methods: ['DELETE'], pattern: /^\/api\/automations\/templates\/[^/]+$/, requirement: fixed('write') },
   { methods: ['POST'], pattern: /^\/api\/automations\/subscribe$/, requirement: fixed('admin') },

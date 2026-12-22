@@ -224,6 +224,23 @@ export const automationTools = [
   }),
 
   defineTool({
+    name: 'preview_ai_agent_reply',
+    title: 'Testar o agente de IA',
+    category: 'automations',
+    description: 'Mostra o que o agente de IA configurado responderia a um comentário ou mensagem de teste, e se passaria para um humano. Nada é enviado nem gravado: use para conferir o treinamento antes de ligar o envio automático.',
+    scopes: ['write'],
+    annotations: { ...WRITE, openWorldHint: true },
+    inputSchema: {
+      accountId: automationAccountIdSchema,
+      platform: automationPlatformSchema,
+      kind: z.enum(['PUBLIC', 'DIRECT']).default('PUBLIC').describe('PUBLIC = comentário; DIRECT = mensagem direta.'),
+      text: z.string().trim().min(1).max(2000).describe('Texto de teste, como se um seguidor tivesse escrito.'),
+      postCaption: z.string().trim().max(2200).optional().describe('Legenda da publicação comentada, para dar contexto.'),
+    },
+    handler: async (args, { api }) => api.post('/automations/agent/preview', args, { timeoutMs: 60_000 }),
+  }),
+
+  defineTool({
     name: 'subscribe_automation_webhooks',
     title: 'Ativar recebimento de eventos',
     category: 'automations',
