@@ -6,7 +6,7 @@ import { verifyFacebookPageLink } from './instagram/facebook-link.service';
 import { isInstagramLoginTokenValue } from './instagram/instagram-login-capabilities';
 import { graphPost } from '../utils/instagram-api';
 import { ConflictError, InstagramApiError, NotFoundError, ValidationError } from '../utils/errors';
-import { automationAiFailureReason, buildConversationHistory, conversationIntent, hasKeywordMatch, isAddressedToSomeoneElse, isTransientAiFailure, matchesEvent, prefersConversation, validMessageWindow, withAiRetry } from './automation-logic';
+import { automationAiFailureReason, buildConversationHistory, conversationIntent, hasKeywordMatch, isAddressedToSomeoneElse, isTransientAiFailure, matchesEvent, mediaMessageAction, MEDIA_MESSAGE_REPLY, MEDIA_MESSAGE_TEXT, prefersConversation, validMessageWindow, withAiRetry } from './automation-logic';
 import { accountScope, automationDb as prisma, automationPermissions, ownedAutomationAccount, permissionCapabilities, sendAutomationResponse, ThreadsAutomationError, type Platform, isPublicReplyPlatform, replyLimit } from './automation-platform';
 import { conversationKey, withConversationLock } from './automation-lock';
 import { truncateText } from '../utils/safe-text';
@@ -324,9 +324,16 @@ export const processInstagramAutomationEvent = async (event: InstagramAutomation
     };
     const count = await prisma.automationExecution.count({ where: { conversationId: conversation.id, createdAt: { gte: new Date(Date.now() - 3600_000) }, OR: [{ publicReplySent: true }, { privateReplySent: true }] } });
     if (count >= (agent?.maxRepliesPerHour ?? 10)) { await handoff('Limite de respostas nesta hora atingido. Atendimento humano necessário.'); return; }
-    if (event.text === '[Mensagem com mídia]') { await handoff('A mensagem contém mídia. Uma pessoa precisa conferir o conteúdo.'); return; }
-    let response = (isComment ? rule.publicCommentReply || rule.privateCommentReply : rule.directMessageReply)?.trim() || '';
-    if (rule.replyMode === 'AI') {
+    const isMedia = event.text === MEDIA_MESSAGE_TEXT;
+    if (isMedia) {
+      const askedRecently = await prisma.automationExecution.count({ where: { conversationId: conversation.id, privateReplySent: true, responseText: MEDIA_MESSAGE_REPLY, createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } } }) > 0;
+      const action = mediaMessageAction({ isComment, aiAnswers: rule.replyMode === 'AI' && !!agent?.enabled && agent.autoSend, askedRecently });
+      if (action === 'handoff') { await handoff('A mensagem contém mídia. Uma pessoa precisa conferir o conteúdo.'); return; }
+      // The conversation stays with the assistant, so the next written message is answered.
+      if (action === 'wait') { await update({ status: 'NEEDS_REVIEW', error: 'A mensagem contém mídia. Uma pessoa precisa conferir o conteúdo.' }); return; }
+    }
+    let response = isMedia ? MEDIA_MESSAGE_REPLY : (isComment ? rule.publicCommentReply || rule.privateCommentReply : rule.directMessageReply)?.trim() || '';
+    if (rule.replyMode === 'AI' && !isMedia) {
       if (!agent?.enabled) { await update({ status: 'BLOCKED', error: 'O agente está desativado.' }); return; }
       const memorySince = new Date(Math.max(Date.now() - (agent.memoryDays ?? 7) * 86400_000, conversation.memoryClearedAt?.getTime() || 0));
       const previous = (agent.memoryDays ?? 7) > 0 ? await prisma.automationExecution.findMany({ where: { ...scope, conversationId: conversation.id,

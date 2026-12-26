@@ -84,3 +84,10 @@ export function buildConversationHistory(events: Array<{ eventText: string | nul
   }
   return turns;
 }
+
+// The assistant only reads text. Someone who sends an audio or a photo used to get silence and, worse,
+// the conversation left the assistant for good. Now it asks for text once a day and keeps answering.
+export const MEDIA_MESSAGE_TEXT = '[Mensagem com mídia]';
+export const MEDIA_MESSAGE_REPLY = 'Não consigo abrir áudio, foto ou vídeo por aqui. Me conta por escrito o que você precisa?';
+export const mediaMessageAction = (input: { isComment: boolean; aiAnswers: boolean; askedRecently: boolean }): 'handoff' | 'ask' | 'wait' =>
+  input.isComment || !input.aiAnswers ? 'handoff' : input.askedRecently ? 'wait' : 'ask';
